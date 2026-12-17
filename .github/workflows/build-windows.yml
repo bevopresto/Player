@@ -5,7 +5,7 @@ name: Build Windows app
 on:
   push:
     branches: [main]
-    paths: ['desktop/package.json']
+    paths: ['desktop/package.json', '.github/workflows/build-windows.yml']
   workflow_dispatch:
 
 permissions:
@@ -48,19 +48,28 @@ jobs:
 
       - name: Get ffmpeg (sends a film's sound to network speakers)
         shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           $dir = "desktop/vendor/ffmpeg"; New-Item -ItemType Directory -Force $dir | Out-Null
-          $zip = "$env:RUNNER_TEMP/ffmpeg.zip"
-          $ok = $false
-          foreach ($i in 1..4) {
-            try { Invoke-WebRequest "https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip" -OutFile $zip; $ok = $true; break }
-            catch { Write-Host "Download attempt $i failed: $_"; Start-Sleep -Seconds (15 * $i) }
+          $tmp = "$env:RUNNER_TEMP/ff"; New-Item -ItemType Directory -Force $tmp | Out-Null
+          # BtbN's builds on GitHub first (reliable from here); gyan.dev as a fallback.
+          gh release download latest --repo BtbN/FFmpeg-Builds --pattern "ffmpeg-master-latest-win64-gpl.zip" --dir $tmp --clobber
+          $zip = Get-ChildItem $tmp -Filter *.zip | Select-Object -First 1
+          if (-not $zip) {
+            foreach ($i in 1..3) {
+              try { Invoke-WebRequest "https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip" -OutFile "$tmp/ff.zip"; break }
+              catch { Write-Host "gyan.dev attempt $i failed"; Start-Sleep -Seconds (15 * $i) }
+            }
+            $zip = Get-ChildItem $tmp -Filter *.zip | Select-Object -First 1
           }
-          if (-not $ok) { throw "Couldn't download ffmpeg" }
-          Expand-Archive $zip -DestinationPath "$env:RUNNER_TEMP/ff" -Force
-          $exe = Get-ChildItem "$env:RUNNER_TEMP/ff" -Recurse -Filter ffmpeg.exe | Select-Object -First 1
+          if (-not $zip) { throw "Couldn't download ffmpeg" }
+          Expand-Archive $zip.FullName -DestinationPath "$tmp/x" -Force
+          $exe = Get-ChildItem "$tmp/x" -Recurse -Filter ffmpeg.exe | Select-Object -First 1
+          if (-not $exe) { throw "ffmpeg.exe not found in the download" }
           Copy-Item $exe.FullName "$dir/ffmpeg.exe" -Force
           & "$dir/ffmpeg.exe" -version | Select-Object -First 1
+          $global:LASTEXITCODE = 0
 
       - name: Remember downloaded build tools
         uses: actions/cache/restore@v4
