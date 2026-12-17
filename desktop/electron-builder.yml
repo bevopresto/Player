@@ -6,7 +6,7 @@ directories:
 files:
   - main.js
   - preload.js
-  - app/**/*
+  - helper/**/*
   - assets/**/*
   - package.json
 # Not packed into one archive: mpv, ffmpeg and the player scripts must sit on disk as ordinary files to run.

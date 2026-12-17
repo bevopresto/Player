@@ -1,7 +1,7 @@
 name: Build Windows app
 
 # Runs when the version number in desktop/package.json changes (every new version), or when you press
-# "Run workflow" on the Actions page.
+# "Run workflow" on the Actions page. (The version number is the one in desktop/package.json.)
 on:
   push:
     branches: [main]

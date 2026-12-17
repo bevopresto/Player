@@ -1,11 +1,11 @@
 // Player, the installed Windows app.
-// It runs the same helper that start.bat runs (app/server.js), inside itself, and shows the Player page in its own
+// It runs the same helper that start.bat runs (helper/server.js), inside itself, and shows the Player page in its own
 // window. Closing the window closes everything, letting go of any speaker it was playing to first.
 const { app, BrowserWindow, shell, dialog, ipcMain } = require('electron');
 const fs = require('fs');
 const path = require('path');
 
-const APP_DIR = path.join(__dirname, 'app');
+const APP_DIR = path.join(__dirname, 'helper');
 const ASSETS = path.join(__dirname, 'assets');
 const PORT = 5180;   // not 5173, so the old start.bat version can still run alongside while you switch over
 

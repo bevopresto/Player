@@ -11,7 +11,7 @@ mpv/
 ffmpeg/
 # the desktop app's build output
 desktop/node_modules/
-desktop/app/
+desktop/helper/
 desktop/vendor/
 desktop/dist/
 .DS_Store
