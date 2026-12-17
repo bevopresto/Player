@@ -1,0 +1,9 @@
+{
+  "name": "player",
+  "version": "0.1.0",
+  "private": true,
+  "description": "A light, album-first front end for Plex.",
+  "scripts": {
+    "start": "node server.js --open"
+  }
+}

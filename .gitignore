@@ -1,0 +1,17 @@
+# logs and things Player writes while running
+*-trace.txt
+*-log.txt
+video-mpv-errors.txt
+sound-delays.json
+airplay-credentials.json
+cast-leftover.json
+diag-*.txt
+# tools downloaded next to the files (the installed app brings its own)
+mpv/
+ffmpeg/
+# the desktop app's build output
+desktop/node_modules/
+desktop/app/
+desktop/vendor/
+desktop/dist/
+.DS_Store

@@ -1,0 +1,24 @@
+{
+  "name": "player",
+  "productName": "Player",
+  "version": "0.1.0",
+  "description": "Player: an all-in-one front end for Plex (films, TV and music).",
+  "author": "Bev",
+  "main": "main.js",
+  "scripts": {
+    "prepare-app": "node scripts/prepare.js",
+    "start": "node scripts/prepare.js && electron .",
+    "dist": "node scripts/prepare.js && electron-builder --win --publish never"
+  },
+  "dependencies": {
+    "electron-updater": "^6.6.0"
+  },
+  "devDependencies": {
+    "electron": "^45.2.3",
+    "electron-builder": "^26.0.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/bevopresto/Player.git"
+  }
+}

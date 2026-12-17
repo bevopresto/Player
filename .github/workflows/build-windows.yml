@@ -1,0 +1,110 @@
+name: Build Windows app
+
+# Runs when the version number in desktop/package.json changes (every new version), or when you press
+# "Run workflow" on the Actions page.
+on:
+  push:
+    branches: [main]
+    paths: ['desktop/package.json']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install
+        working-directory: desktop
+        run: npm install
+
+      - name: Get mpv (the film player and music engine)
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $dir = "desktop/vendor/mpv"; New-Item -ItemType Directory -Force $dir | Out-Null
+          $tmp = "$env:RUNNER_TEMP/mpv"; New-Item -ItemType Directory -Force $tmp | Out-Null
+          # The official mpv release first; if that has no Windows build, the long-running zhongfly builds.
+          gh release download --repo mpv-player/mpv --pattern "*x86_64-w64-mingw32.zip" --dir $tmp --clobber
+          $zip = Get-ChildItem $tmp -Filter *.zip | Select-Object -First 1
+          if ($zip) {
+            Expand-Archive $zip.FullName -DestinationPath "$tmp/x" -Force
+          } else {
+            gh release download --repo zhongfly/mpv-winbuild --pattern "mpv-x86_64-2*.7z" --dir $tmp --clobber
+            $a = Get-ChildItem $tmp -Filter *.7z | Select-Object -First 1
+            if (-not $a) { throw "Couldn't download mpv" }
+            7z x $a.FullName "-o$tmp/x" -y | Out-Null
+          }
+          $exe = Get-ChildItem "$tmp/x" -Recurse -Filter mpv.exe | Select-Object -First 1
+          if (-not $exe) { throw "mpv.exe not found in the download" }
+          Copy-Item "$($exe.DirectoryName)/*" $dir -Recurse -Force
+          & "$dir/mpv.exe" --version | Select-Object -First 1
+
+      - name: Get ffmpeg (sends a film's sound to network speakers)
+        shell: pwsh
+        run: |
+          $dir = "desktop/vendor/ffmpeg"; New-Item -ItemType Directory -Force $dir | Out-Null
+          $zip = "$env:RUNNER_TEMP/ffmpeg.zip"
+          $ok = $false
+          foreach ($i in 1..4) {
+            try { Invoke-WebRequest "https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip" -OutFile $zip; $ok = $true; break }
+            catch { Write-Host "Download attempt $i failed: $_"; Start-Sleep -Seconds (15 * $i) }
+          }
+          if (-not $ok) { throw "Couldn't download ffmpeg" }
+          Expand-Archive $zip -DestinationPath "$env:RUNNER_TEMP/ff" -Force
+          $exe = Get-ChildItem "$env:RUNNER_TEMP/ff" -Recurse -Filter ffmpeg.exe | Select-Object -First 1
+          Copy-Item $exe.FullName "$dir/ffmpeg.exe" -Force
+          & "$dir/ffmpeg.exe" -version | Select-Object -First 1
+
+      - name: Remember downloaded build tools
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~\AppData\Local\electron-builder\Cache
+            ~\AppData\Local\electron\Cache
+          key: build-tools-${{ github.run_id }}
+          restore-keys: build-tools-
+      - name: Build the installer
+        working-directory: desktop
+        shell: pwsh
+        # The build downloads a few tools from GitHub. Now and then that times out, so try up to 5 times.
+        run: |
+          $ok = $false
+          foreach ($i in 1..5) {
+            Write-Host "Build attempt $i of 5"
+            npm run dist
+            if ($LASTEXITCODE -eq 0) { $ok = $true; break }
+            Write-Host "Attempt $i failed. Waiting before trying again."
+            Start-Sleep -Seconds (20 * $i)
+          }
+          if (-not $ok) { exit 1 }
+      - name: Keep downloaded build tools for next time
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ~\AppData\Local\electron-builder\Cache
+            ~\AppData\Local\electron\Cache
+          key: build-tools-${{ github.run_id }}
+      - name: Publish it as a release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $v = (Get-Content desktop/package.json -Raw | ConvertFrom-Json).version
+          Get-ChildItem desktop/dist | Select-Object Name, Length | Format-Table | Out-String | Write-Host
+          Write-Host "Publishing v$v"
+          gh release delete "v$v" --cleanup-tag --yes 2>$null
+          $global:LASTEXITCODE = 0
+          gh release create "v$v" `
+            "desktop/dist/Player-Setup-$v.exe" `
+            "desktop/dist/Player-Setup-$v.exe.blockmap" `
+            "desktop/dist/latest.yml" `
+            --target "${{ github.sha }}" --title "Player v$v" --notes "Windows installer for Player v$v." --latest
+          if ($LASTEXITCODE -ne 0) { exit 1 }

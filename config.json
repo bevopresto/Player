@@ -1,0 +1,55 @@
+{
+  "plexUrl": "http://192.168.1.220:32400",
+  "port": 5173,
+  "mpvPath": "G:\\OneDrive\\App Development\\Music Player\\mpv\\mpv.exe",
+  "musicFolders": [
+    {
+      "navidrome": "",
+      "here": "D:/Music/My Music"
+    },
+    {
+      "navidrome": "",
+      "here": "D:/Music/My Music (HD)"
+    },
+    {
+      "navidrome": "",
+      "here": "D:/Music/My Music (Lossless)"
+    },
+    {
+      "navidrome": "",
+      "here": "D:/Music/My Music - Classical"
+    },
+    {
+      "navidrome": "",
+      "here": "D:/Music/My Music - Classical (HD)"
+    },
+    {
+      "navidrome": "",
+      "here": "D:/Music/My Music - Classical (Lossless)"
+    },
+    {
+      "navidrome": "",
+      "here": "D:/Music/My Music - Tegan"
+    },
+    {
+      "navidrome": "",
+      "here": "D:/Music/My Music - Tegan (Lossless)"
+    },
+    {
+      "navidrome": "",
+      "here": "D:/Music/Audiobooks"
+    },
+    {
+      "navidrome": "",
+      "here": "G:/My Music/My Music"
+    },
+    {
+      "navidrome": "",
+      "here": "G:/My Music/My Music (Lossless)"
+    },
+    {
+      "navidrome": "",
+      "here": "G:/My Music/Audiobooks"
+    }
+  ]
+}

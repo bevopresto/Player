@@ -1,0 +1,123 @@
+// Looks an album up on MusicBrainz (and its Wikipedia page, when MusicBrainz links one) so Player can show what it found.
+// Nothing here changes Plex: the page shows the answer, and the person chooses what to apply.
+const https = require('https');
+const http = require('http');
+
+const MB = process.env.MB_URL || 'https://musicbrainz.org';
+const WIKI = process.env.WIKI_URL || 'https://en.wikipedia.org';
+const WIKIDATA = process.env.WIKIDATA_URL || 'https://www.wikidata.org';
+const UA = 'Player/1.0 (personal Plex front end)';
+
+// MusicBrainz asks for no more than about one request a second
+let gate = Promise.resolve();
+function slot() {
+  const p = gate.then(() => new Promise((r) => setTimeout(r, process.env.MB_URL ? 0 : 1100)));
+  gate = p;
+  return p;
+}
+function getJson(url, wait) {
+  return (wait ? slot() : Promise.resolve()).then(() => new Promise((resolve, reject) => {
+    const u = new URL(url);
+    const lib = u.protocol === 'http:' ? http : https;
+    const req = lib.get(u, { headers: { 'User-Agent': UA, Accept: 'application/json' } }, (r) => {
+      let t = ''; r.setEncoding('utf8');
+      r.on('data', (d) => { t += d; if (t.length > 3e6) req.destroy(new Error('Too big')); });
+      r.on('end', () => {
+        if (r.statusCode === 404) return resolve(null);
+        if (r.statusCode === 503 || r.statusCode === 429) return reject(new Error('MusicBrainz is busy. Try again in a moment.'));
+        if (r.statusCode < 200 || r.statusCode >= 300) return reject(new Error(`The lookup site answered ${r.statusCode}.`));
+        try { resolve(JSON.parse(t)); } catch { reject(new Error('The lookup site gave an answer that could not be read.')); }
+      });
+    });
+    req.setTimeout(15000, () => req.destroy(new Error('The lookup site did not answer in time.')));
+    req.on('error', (e) => reject(new Error(e.message.startsWith('The lookup') || e.message.startsWith('MusicBrainz') ? e.message : `Could not reach the lookup site (${e.message}).`)));
+  }));
+}
+const clean = (s) => String(s || '').replace(/["\\]/g, ' ').replace(/[+\-&|!(){}[\]^~*?:/]/g, ' ').replace(/\s+/g, ' ').trim();
+const nice = (s) => String(s).replace(/\b[a-z]/g, (c) => c.toUpperCase());
+
+// Takes the extras off a title that MusicBrainz is unlikely to know: "(Remastered)", "[Deluxe]", "- 25th Anniversary Edition"...
+function trimTitle(t) {
+  let x = String(t || '').replace(/\s*[([][^)\]]*[)\]]/g, ' ');
+  x = x.replace(/\s+[-–—:]\s+[^-–—:]*\b(deluxe|remaster(ed)?|edition|expanded|anniversary|bonus|version|mix|soundtrack|ost|score|dts|atmos|hi-?res|stereo|mono)\b.*$/i, ' ');
+  x = x.replace(/\b(original (motion picture )?(soundtrack|score)|ost)\b/ig, ' ');
+  return x.replace(/\s+/g, ' ').trim();
+}
+async function ask(title, artist) {
+  title = clean(title); artist = clean(artist);
+  if (!title) return [];
+  const q = `releasegroup:"${title}"` + (artist && !/^various artists$/i.test(artist) ? ` AND artist:"${artist}"` : '');
+  const j = await getJson(`${MB}/ws/2/release-group/?query=${encodeURIComponent(q)}&fmt=json&limit=10`, true);
+  return ((j && j['release-groups']) || []).map((g) => ({
+    mbid: g.id,
+    title: g.title || '',
+    artist: (g['artist-credit'] || []).map((a) => (a.name || '') + (a.joinphrase || '')).join('') || '',
+    year: /^\d{4}/.test(g['first-release-date'] || '') ? g['first-release-date'].slice(0, 4) : '',
+    type: [g['primary-type'], ...(g['secondary-types'] || [])].filter(Boolean).join(' · '),
+    score: Number(g.score) || 0,
+  }));
+}
+// tries the title as typed, and if that finds nothing, a trimmed title, then without the artist
+async function search(title, artist) {
+  if (!clean(title)) throw new Error('Type an album title to look up.');
+  const trimmed = trimTitle(title);
+  const steps = [[title, artist, '']];
+  if (trimmed && clean(trimmed) !== clean(title)) steps.push([trimmed, artist, `Nothing for “${title}”, so this is the result for “${trimmed}”.`]);
+  steps.push([title, '', 'Nothing with that artist, so this ignores the artist.']);
+  if (trimmed && clean(trimmed) !== clean(title)) steps.push([trimmed, '', `Nothing with that artist, so this ignores the artist and uses “${trimmed}”.`]);
+  for (const [t, a, note] of steps) {
+    if (!clean(a) && !clean(artist) && note) continue;   // there was no artist to drop
+    const list = await ask(t, a);
+    if (list.length) return { list, note };
+  }
+  return { list: [], note: '' };
+}
+
+async function wikipediaText(rels) {
+  let title = '';
+  for (const r of rels) {
+    const res = r.url && r.url.resource;
+    if (!res) continue;
+    if (r.type === 'wikipedia') { const m = /\/wiki\/([^#?]+)/.exec(res); if (m) { title = decodeURIComponent(m[1]); break; } }
+  }
+  if (!title) {
+    const wd = rels.find((r) => r.type === 'wikidata' && r.url && /\/(Q\d+)/.test(r.url.resource));
+    if (wd) {
+      const q = /\/(Q\d+)/.exec(wd.url.resource)[1];
+      const j = await getJson(`${WIKIDATA}/wiki/Special:EntityData/${q}.json`, false).catch(() => null);
+      const ent = j && j.entities && j.entities[q];
+      const s = ent && ent.sitelinks && ent.sitelinks.enwiki;
+      if (s && s.title) title = s.title;
+    }
+  }
+  if (!title) return '';
+  const j = await getJson(`${WIKI}/api/rest_v1/page/summary/${encodeURIComponent(title.replace(/ /g, '_'))}`, false).catch(() => null);
+  if (!j || j.type === 'disambiguation') return '';
+  return String(j.extract || '').trim();
+}
+
+async function detail(mbid) {
+  if (!/^[0-9a-f-]{36}$/i.test(mbid)) throw new Error('Bad lookup number.');
+  const g = await getJson(`${MB}/ws/2/release-group/${mbid}?inc=genres+tags+url-rels&fmt=json`, true);
+  if (!g) throw new Error('MusicBrainz no longer has that entry.');
+  const genres = (g.genres || []).slice().sort((a, b) => (b.count || 0) - (a.count || 0)).map((x) => nice(x.name)).slice(0, 6);
+  const tags = genres.length ? [] : (g.tags || []).slice().sort((a, b) => (b.count || 0) - (a.count || 0)).map((x) => nice(x.name)).slice(0, 4);
+  let summary = '';
+  try { summary = await wikipediaText(g.relations || []); } catch { /* the text is a bonus */ }
+  return {
+    mbid, title: g.title || '',
+    year: /^\d{4}/.test(g['first-release-date'] || '') ? g['first-release-date'].slice(0, 4) : '',
+    genre: genres.length ? genres : tags,
+    summary,
+  };
+}
+
+function route(req, res, json) {
+  const u = new URL(req.url, 'http://localhost');
+  if (req.method !== 'GET' || req.headers['x-player'] !== '1') return json(res, 403, { ok: false, error: 'Not allowed' });
+  const fail = (e) => json(res, 502, { ok: false, error: e.message || 'Lookup failed' });
+  if (u.pathname === '/lookup/search') return search(u.searchParams.get('title') || '', u.searchParams.get('artist') || '').then((r) => json(res, 200, { ok: true, list: r.list, note: r.note }), fail);
+  if (u.pathname === '/lookup/detail') return detail(u.searchParams.get('mbid') || '').then((d) => json(res, 200, { ok: true, ...d }), fail);
+  json(res, 404, { ok: false, error: 'Not found' });
+}
+module.exports = { route };

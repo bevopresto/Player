@@ -1,0 +1,299 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Player</title>
+  <link rel="icon" href="data:,">
+  <script>
+/* light or dark: remembered from last time (dark the first time), set before the page paints so it never flashes */
+try { var t = localStorage.getItem('player.theme'); if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t); } catch (e) {}
+</script>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div class="ambient" id="ambient" aria-hidden="true"></div>
+<div class="wrap">
+  <header class="topbar">
+    <div class="brand"><i></i>Player</div>
+    <div class="topright">
+      <button class="searchbtn" id="searchBtn" type="button" aria-label="Search" title="Search ( / )" hidden><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></svg><span>Search</span></button>
+      <nav class="nav" aria-label="Library">
+        <button type="button" data-nav="home">Home</button>
+        <button type="button" data-nav="music" aria-current="page">Music</button>
+        <button type="button" data-nav="movies">Movies</button>
+        <button type="button" data-nav="tv">TV Shows</button>
+      </nav>
+      <button class="fsbtn" id="miniBtn" type="button" aria-pressed="false" aria-label="Mini player" title="Mini player: a small window that stays on top" hidden><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><rect x="12" y="11" width="7" height="5" rx="1" fill="currentColor" stroke="none"/></svg></button>
+      <button class="fsbtn" id="themeBtn" type="button" aria-label="Switch to light theme" title="Light or dark"><svg class="th-sun" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M18.4 5.6L17 7M7 17l-1.4 1.4"/></svg><svg class="th-moon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z"/></svg></button>
+      <button class="fsbtn" id="fsBtn" type="button" aria-pressed="false" aria-label="Full screen" title="Full screen (F11 also works)"><svg class="fs-in" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg><svg class="fs-out" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg></button>
+      <button class="signout" id="signOut" type="button" hidden>Sign out</button>
+    </div>
+    <nav class="nav subnav" aria-label="Music" hidden>
+      <button type="button" data-nav="albums" aria-current="page">Albums</button>
+      <button type="button" data-nav="artists">Artists</button>
+      <button type="button" data-nav="tracks">Tracks</button>
+      <button type="button" data-nav="playlists" aria-disabled="true" title="Not built yet">Playlists</button>
+    </nav>
+  </header>
+
+
+  <div class="search" id="search" hidden role="dialog" aria-modal="true" aria-label="Search">
+    <div class="search-scrim"></div>
+    <div class="search-panel">
+      <div class="search-field">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></svg>
+        <input id="searchInput" type="text" placeholder="Search music, films, TV shows" autocomplete="off" spellcheck="false" aria-label="Search">
+        <kbd>Esc</kbd>
+      </div>
+      <div class="search-results" id="searchResults" role="listbox"></div>
+      <div class="search-foot"><span><kbd>↑</kbd><kbd>↓</kbd> Move</span><span><kbd>Enter</kbd> Open</span></div>
+    </div>
+  </div>
+
+  <main>
+    <section id="connect" hidden aria-label="Connect to Plex">
+      <div class="connect-card">
+        <p class="eyebrow">Plex</p>
+        <h1>Connect your library</h1>
+        <p class="muted" id="serverLine"></p>
+        <form id="connectForm">
+          <div class="link-box" id="linkBox" hidden>
+            <p class="muted">Go to <a href="https://plex.tv/link" target="_blank" rel="noopener">plex.tv/link</a> and type this code:</p>
+            <p class="link-code" id="linkCode" aria-live="polite"></p>
+          </div>
+          <button class="btn primary" id="connectBtn" type="submit">Sign in with Plex</button>
+          <p class="form-msg" id="connectMsg" role="status"></p>
+        </form>
+      </div>
+    </section>
+
+    <section id="library" hidden aria-label="Albums">
+      <div class="lib-head">
+        <div class="lib-titlebox">
+          <h1><span id="libTitle">Albums</span><span class="count" id="total"></span><span class="pagerange" id="count"></span></h1>
+          <div class="scope" id="scope" hidden>
+            <button class="scope-back" id="scopeBack" type="button"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg>All albums</button>
+            <span class="scope-text" id="scopeText"></span>
+          </div>
+        </div>
+        <div class="lib-tools">
+          <button class="fmtbtn sortbtn" id="poolBtn" type="button" aria-haspopup="menu" aria-expanded="false" title="Choose which music library to show" hidden><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16M4 12h16M4 19h16"/></svg><span>Library <em class="sortcur" id="poolCur">All</em></span></button>
+          <div class="sortmenu" id="poolMenu" role="menu" aria-label="Music library" aria-hidden="true"></div>
+          <button class="fmtbtn filtbtn" id="filtBtn" type="button" aria-haspopup="dialog" aria-expanded="false" title="Filter by format and genre"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5h18l-7 8.5V20l-4-2v-4.5z"/></svg><span>Filters</span><b class="filtn" id="filtN" hidden></b></button>
+          <button class="fmtbtn sortbtn" id="sortBtn" type="button" aria-haspopup="menu" aria-expanded="false" title="Change the order of the albums"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4v16M7 20l-3.5-3.5M7 20l3.5-3.5M17 20V4M17 4l-3.5 3.5M17 4l3.5 3.5"/></svg><span>Sort <em class="sortcur" id="sortCur">Artist</em></span></button>
+          <div class="sortmenu" id="sortMenu" role="menu" aria-label="Sort albums" aria-hidden="true">
+            <button type="button" role="menuitemradio" aria-checked="true" data-sort="artist">Album Artist</button>
+            <button type="button" role="menuitemradio" aria-checked="false" data-sort="title">Album Title</button>
+            <button type="button" role="menuitemradio" aria-checked="false" data-sort="recent">Recently Added</button>
+            <button type="button" role="menuitemradio" aria-checked="false" data-sort="released">Release Date</button>
+          </div>
+          <button class="fmtbtn" id="fmtToggle" type="button" aria-pressed="false" title="Show each album's file format on its cover"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12V4a1 1 0 0 1 1-1h8l9 9-9 9z"/><circle cx="8" cy="8" r="1.4" fill="currentColor" stroke="none"/></svg><span>Format</span></button>
+          <div class="sizes" id="sizes" role="group" aria-label="Album size">
+            <button type="button" data-size="s" aria-pressed="false" aria-label="Small covers" title="Small"><svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><rect x="1" y="1" width="4" height="4" rx="1"/><rect x="6" y="1" width="4" height="4" rx="1"/><rect x="11" y="1" width="4" height="4" rx="1"/><rect x="1" y="6" width="4" height="4" rx="1"/><rect x="6" y="6" width="4" height="4" rx="1"/><rect x="11" y="6" width="4" height="4" rx="1"/><rect x="1" y="11" width="4" height="4" rx="1"/><rect x="6" y="11" width="4" height="4" rx="1"/><rect x="11" y="11" width="4" height="4" rx="1"/></svg></button>
+            <button type="button" data-size="m" aria-pressed="true" aria-label="Medium covers" title="Medium"><svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><rect x="1" y="1" width="6" height="6" rx="1.4"/><rect x="9" y="1" width="6" height="6" rx="1.4"/><rect x="1" y="9" width="6" height="6" rx="1.4"/><rect x="9" y="9" width="6" height="6" rx="1.4"/></svg></button>
+            <button type="button" data-size="l" aria-pressed="false" aria-label="Large covers" title="Large"><svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><rect x="2" y="2" width="12" height="12" rx="2"/></svg></button>
+          </div>
+          <input class="filter" id="filter" type="search" placeholder="Filter albums" aria-label="Filter albums" autocomplete="off">
+          <div class="tray" id="tray" role="dialog" aria-label="Filters" aria-hidden="true">
+            <div class="tray-head"><b>Filters</b><button class="linkbtn" id="trayClear" type="button" disabled>Clear all</button></div>
+            <section class="tray-sec" aria-label="Format">
+              <h3>Format</h3>
+              <div class="tray-group"><span class="tray-label">Quality</span><div class="fchips" id="chipsQuality"></div></div>
+              <div class="tray-group"><span class="tray-label">File type</span><div class="fchips" id="chipsTypes"></div></div>
+              <div class="scan" id="scan"><div class="scanbar"><i id="scanFill"></i></div><p class="tray-note" id="scanNote" role="status"></p></div>
+            </section>
+            <section class="tray-sec" aria-label="Genre">
+              <div class="tray-sechead"><h3>Genre</h3><input class="tray-search" id="genreSearch" type="search" placeholder="Find a genre" aria-label="Find a genre" autocomplete="off"></div>
+              <div class="fchips scroll" id="chipsGenre"></div>
+            </section>
+          </div>
+        </div>
+      </div>
+      <p class="status" id="libStatus" role="status"></p>
+      <div class="pager" id="grid"></div>
+      <div class="railrow">
+        <button class="pgbtn" id="pgPrev" type="button" aria-label="Previous page"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+        <div class="rail" id="rail" aria-label="Jump through your albums"><div class="rail-thumb" id="railThumb"></div></div>
+        <button class="pgbtn" id="pgNext" type="button" aria-label="Next page"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
+      </div>
+    </section>
+
+    <section id="tracks" hidden aria-label="Tracks">
+      <div class="lib-head">
+        <div class="lib-titlebox">
+          <h1><span>Tracks</span><span class="count" id="tkTotal"></span><span class="pagerange" id="tkRange"></span></h1>
+        </div>
+        <div class="lib-tools">
+          <input class="filter" id="tkFilter" type="search" placeholder="Filter tracks" aria-label="Filter tracks" autocomplete="off">
+        </div>
+      </div>
+      <div class="tk-wrap">
+        <div class="tk-main">
+          <div class="tk-head" id="tkHead" role="row"></div>
+          <div class="tk-body" id="tkBody" role="rowgroup"></div>
+        </div>
+        <div class="tk-side">
+          <button class="pgbtn" id="tkPrev" type="button" aria-label="Previous page"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 15 6-6 6 6"/></svg></button>
+          <div class="tk-rail" id="tkRail" aria-label="Jump through your tracks"><div class="tk-thumb" id="tkThumb"></div></div>
+          <button class="pgbtn" id="tkNext" type="button" aria-label="Next page"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+        </div>
+      </div>
+    </section>
+
+    <section id="home" hidden aria-label="Home"></section>
+
+    <section id="movies" hidden aria-label="Movies"></section>
+    <section id="tv" hidden aria-label="TV Shows"></section>
+
+    <section id="artist" hidden aria-label="Artist">
+      <button class="btn ghost lit back" id="artBack" type="button" data-rise>
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg>
+        Artists
+      </button>
+      <div class="a-grid">
+        <div class="a-hero">
+          <div class="d-stagewrap">
+            <span class="glow d-glow"></span>
+            <div class="cover a-cover" id="artCover" role="img" aria-label="Artist image"></div>
+          </div>
+          <h2 id="artName" data-rise></h2>
+          <p class="a-counts" id="artCounts" data-rise></p>
+          <div class="a-bio" id="artBio" hidden><div class="a-scroll"><div class="a-text" id="artBioText"></div><span class="a-track" id="artTrack" aria-hidden="true"><i id="artThumb"></i></span></div><button type="button" class="a-more" id="artMore">Read more</button></div>
+        </div>
+        <div class="a-albums" id="artAlbums"></div>
+      </div>
+    </section>
+
+    <section id="detail" hidden aria-label="Album detail">
+      <button class="btn ghost lit back" id="backBtn" type="button" data-rise>
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg>
+        <span id="backLabel">Albums</span>
+      </button>
+      <div class="d-grid">
+        <div class="d-coverwrap">
+          <div class="d-stagewrap">
+            <span class="glow d-glow"></span>
+            <div class="cover d-cover" id="detailCover" role="img" aria-label="Album cover"></div>
+          </div>
+          <div class="a-bio d-about" id="dAbout" hidden><h3 class="d-about-h">About</h3><div class="a-text" id="dAboutText"></div><button type="button" class="a-more" id="dAboutMore">Read more</button></div>
+        </div>
+        <div class="d-info">
+          <p class="eyebrow" id="dEyebrow" data-rise></p>
+          <h2 id="dTitle" data-rise></h2>
+          <p class="artist" id="dArtist" data-rise></p>
+          <dl class="facts" data-rise>
+            <div><dt>Year</dt><dd id="dYear"></dd></div>
+            <div><dt>Genre</dt><dd id="dGenre"></dd></div>
+            <div><dt>Format</dt><dd id="dFormat"></dd></div>
+            <div><dt>Length</dt><dd id="dLen"></dd></div>
+          </dl>
+          <div class="actions" data-rise>
+            <button class="btn primary" id="playAll" type="button">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z"/></svg>
+              Play
+            </button>
+            <button class="btn ghost lit" id="shuffle" type="button">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h3.5c2 0 3.3 1 4.5 3l2 4c1.2 2 2.5 3 4.5 3H21M3 17h3.5c1.4 0 2.4-.5 3.3-1.5M14 8.5c.8-1 1.8-1.5 3-1.5H21M18 4l3 3-3 3M18 14l3 3-3 3"/></svg>
+              Shuffle
+            </button>
+            <div class="pt-wrap">
+              <button class="btn ghost lit" id="playTo" type="button" aria-haspopup="true" aria-expanded="false">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9z"/><path d="M16.5 9a4 4 0 0 1 0 6M19 6.5a8 8 0 0 1 0 11"/></svg>
+                Play to…
+              </button>
+              <div class="pt-menu" id="playToMenu" role="menu" hidden></div>
+            </div>
+            <button class="btn ghost lit" id="editAlbum" type="button" title="Edit title, year, summary and cover">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9a2.1 2.1 0 0 0-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg>
+              Edit
+            </button>
+            <button class="btn ghost lit sq" id="openFolder" type="button" aria-label="Show in folder" title="Show in folder">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7.5A2.5 2.5 0 0 1 5.5 5H9l2 2.5h7.5A2.5 2.5 0 0 1 21 10v7.5a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5z"/></svg>
+            </button>
+          </div>
+          <p class="folder-note" id="folderNote" role="status" hidden></p>
+          <div id="discs"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<div class="player lit" id="player" hidden aria-label="Now playing">
+  <button class="p-close" id="pClose" type="button" aria-label="Close player"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+  <div class="p-top">
+    <div class="thumb" aria-hidden="true"></div>
+    <div class="p-text"><b id="pTitle"></b><div class="p-sub"><i class="qual" id="pQual" hidden></i><i class="qual" id="pEng" hidden></i><span id="pSub"></span></div></div>
+    <div class="p-ctrls">
+      <button class="ic skip" id="prev" type="button" aria-label="Previous track"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M6 5h2v14H6zM20 5.5v13a.8.8 0 0 1-1.2.7L9.5 12.7a.8.8 0 0 1 0-1.4l9.3-6.5A.8.8 0 0 1 20 5.5z"/></svg></button>
+      <button class="ic main" id="toggle" type="button" aria-label="Play"></button>
+      <button class="ic skip" id="next" type="button" aria-label="Next track"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M16 5h2v14h-2zM4 5.5v13a.8.8 0 0 0 1.2.7l9.3-6.5a.8.8 0 0 0 0-1.4L5.2 4.8A.8.8 0 0 0 4 5.5z"/></svg></button>
+      <button class="ic rpt" id="rpt" type="button"></button>
+    </div>
+    <button class="ic expand" id="pFull" type="button" aria-label="Full screen player" title="Full screen (F)"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7"/></svg></button>
+  </div>
+  <div class="p-bar">
+    <span id="tNow">0:00</span>
+    <div class="bar" id="bar" role="slider" tabindex="0" aria-label="Seek" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div class="rail"><div class="fill" id="fill"></div></div></div>
+    <span id="tLeft">0:00</span>
+    <button class="vbtn" id="volBtn" type="button" aria-label="Volume and output device" aria-haspopup="dialog" aria-expanded="false"></button>
+  </div>
+  <div class="vpop" id="volPop" role="dialog" aria-label="Volume and output device" aria-hidden="true">
+    <div class="v-row">
+      <button class="vbtn" id="volMute" type="button" aria-label="Mute"></button>
+      <div class="vbar" id="volBar" role="slider" tabindex="0" aria-label="Volume" aria-valuemin="0" aria-valuemax="100" aria-valuenow="80"><div class="vrail"><div class="vfill" id="volFill"></div></div></div>
+      <span class="v-val" id="volVal">80</span>
+    </div>
+    <div class="v-cast" id="volCast">
+      <p class="v-head">Play on</p>
+      <div id="castList" role="radiogroup" aria-label="Play on"></div>
+      <button class="v-pick" id="castFind" type="button">Look for players again</button>
+      <button class="v-pick" id="castAddBtn" type="button">Add a player by its address…</button>
+      <form class="v-add" id="castAddForm" hidden><input id="castAddIp" type="text" inputmode="decimal" placeholder="e.g. 192.168.1.50" aria-label="Player address" autocomplete="off" spellcheck="false"><button class="v-pick" type="submit">Add</button></form>
+      <form class="v-add" id="castPairForm" hidden><input id="castPairPin" type="text" inputmode="numeric" placeholder="Code on the screen" aria-label="Pairing code" autocomplete="off"><button class="v-pick" type="submit">Pair</button></form>
+      <p class="v-note" id="castNote" role="status"></p>
+    </div>
+    <div class="v-eng" id="volEng">
+      <p class="v-head">Playback</p>
+      <div class="seg" id="engSeg" role="radiogroup" aria-label="Playback engine">
+        <button type="button" role="radio" data-eng="browser" aria-checked="true">Browser</button>
+        <button type="button" role="radio" data-eng="exclusive" aria-checked="false">Exclusive</button>
+        <button type="button" role="radio" data-eng="shared" aria-checked="false">Shared</button>
+      </div>
+      <button type="button" class="seg-opt" id="capBtn" role="switch" aria-checked="false">Limit hi-res to 48 kHz</button>
+      <p class="v-note" id="engNote" role="status"></p>
+    </div>
+    <div class="v-out" id="volOut">
+      <p class="v-head">Output</p>
+      <div id="devList" role="radiogroup" aria-label="Output device"></div>
+      <button class="v-pick" id="devPick" type="button">Choose another device…</button>
+      <p class="v-note" id="devNote" role="status"></p>
+    </div>
+  </div>
+</div>
+
+<section class="fs lit" id="fs" aria-label="Full screen player" aria-hidden="true">
+  <div class="fs-bg" aria-hidden="true"><i></i><i></i><i></i></div>
+  <button class="fs-close" id="fsClose" type="button" aria-label="Close full screen player"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 4v6H4M14 20v-6h6M4 10l7-7M20 14l-7 7"/></svg></button>
+  <div class="fs-stage">
+    <div class="fs-cover"><div class="fs-art" id="fsArt"></div></div>
+    <div class="fs-info">
+      <div class="fs-text"><b id="fsTitle"></b><span id="fsSub"></span><em class="fs-qual" id="fsQual"></em></div>
+      <div class="fs-bar" id="fsBar" role="slider" tabindex="0" aria-label="Seek" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div class="rail"><div class="fill" id="fsFill"></div></div></div>
+      <div class="fs-times"><span id="fsNow">0:00</span><span id="fsLeft">0:00</span></div>
+      <div class="fs-ctrls">
+        <button class="ic skip" id="fsPrev" type="button" aria-label="Previous track"><svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><path d="M6 5h2v14H6zM20 5.5v13a.8.8 0 0 1-1.2.7L9.5 12.7a.8.8 0 0 1 0-1.4l9.3-6.5A.8.8 0 0 1 20 5.5z"/></svg></button>
+        <button class="ic main" id="fsToggle" type="button" aria-label="Play"></button>
+        <button class="ic skip" id="fsNext" type="button" aria-label="Next track"><svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><path d="M16 5h2v14h-2zM4 5.5v13a.8.8 0 0 0 1.2.7l9.3-6.5a.8.8 0 0 0 0-1.4L5.2 4.8A.8.8 0 0 0 4 5.5z"/></svg></button>
+        <button class="ic rpt" id="fsRpt" type="button"></button>
+      </div>
+      <div class="fs-vol" id="fsVol"><button class="vbtn" id="fsMute" type="button" aria-label="Mute"></button><div class="vbar" id="fsVolBar" role="slider" tabindex="0" aria-label="Volume" aria-valuemin="0" aria-valuemax="100" aria-valuenow="80"><div class="vrail"><div class="vfill" id="fsVolFill"></div></div></div><button class="vbtn" id="fsOut" type="button" aria-label="Output device" aria-haspopup="dialog" title="Output device"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="3"/><circle cx="12" cy="14.5" r="3.2"/><circle cx="12" cy="7.5" r=".9" fill="currentColor"/></svg></button></div>
+    </div>
+  </div>
+</section>
+
+<audio id="audio" preload="none"></audio>
+<script type="module" src="app.js"></script>
+</body>
+</html>
