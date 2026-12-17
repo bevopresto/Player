@@ -23,52 +23,19 @@ jobs:
         working-directory: desktop
         run: npm install
 
-      - name: Get mpv (the film player and music engine)
+      - name: Get the pinned mpv and ffmpeg
         shell: pwsh
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          $dir = "desktop/vendor/mpv"; New-Item -ItemType Directory -Force $dir | Out-Null
-          $tmp = "$env:RUNNER_TEMP/mpv"; New-Item -ItemType Directory -Force $tmp | Out-Null
-          # The official mpv release first; if that has no Windows build, the long-running zhongfly builds.
-          gh release download --repo mpv-player/mpv --pattern "*x86_64-w64-mingw32.zip" --dir $tmp --clobber
-          $zip = Get-ChildItem $tmp -Filter *.zip | Select-Object -First 1
-          if ($zip) {
-            Expand-Archive $zip.FullName -DestinationPath "$tmp/x" -Force
-          } else {
-            gh release download --repo zhongfly/mpv-winbuild --pattern "mpv-x86_64-2*.7z" --dir $tmp --clobber
-            $a = Get-ChildItem $tmp -Filter *.7z | Select-Object -First 1
-            if (-not $a) { throw "Couldn't download mpv" }
-            7z x $a.FullName "-o$tmp/x" -y | Out-Null
-          }
-          $exe = Get-ChildItem "$tmp/x" -Recurse -Filter mpv.exe | Select-Object -First 1
-          if (-not $exe) { throw "mpv.exe not found in the download" }
-          Copy-Item "$($exe.DirectoryName)/*" $dir -Recurse -Force
-          & "$dir/mpv.exe" --version | Select-Object -First 1
-
-      - name: Get ffmpeg (sends a film's sound to network speakers)
-        shell: pwsh
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          $dir = "desktop/vendor/ffmpeg"; New-Item -ItemType Directory -Force $dir | Out-Null
-          $tmp = "$env:RUNNER_TEMP/ff"; New-Item -ItemType Directory -Force $tmp | Out-Null
-          # BtbN's builds on GitHub first (reliable from here); gyan.dev as a fallback.
-          gh release download latest --repo BtbN/FFmpeg-Builds --pattern "ffmpeg-master-latest-win64-gpl.zip" --dir $tmp --clobber
-          $zip = Get-ChildItem $tmp -Filter *.zip | Select-Object -First 1
-          if (-not $zip) {
-            foreach ($i in 1..3) {
-              try { Invoke-WebRequest "https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip" -OutFile "$tmp/ff.zip"; break }
-              catch { Write-Host "gyan.dev attempt $i failed"; Start-Sleep -Seconds (15 * $i) }
-            }
-            $zip = Get-ChildItem $tmp -Filter *.zip | Select-Object -First 1
-          }
-          if (-not $zip) { throw "Couldn't download ffmpeg" }
-          Expand-Archive $zip.FullName -DestinationPath "$tmp/x" -Force
-          $exe = Get-ChildItem "$tmp/x" -Recurse -Filter ffmpeg.exe | Select-Object -First 1
-          if (-not $exe) { throw "ffmpeg.exe not found in the download" }
-          Copy-Item $exe.FullName "$dir/ffmpeg.exe" -Force
-          & "$dir/ffmpeg.exe" -version | Select-Object -First 1
+          # The fixed copies kept in this repository's "tools" release (see tools.yml), so updates stay small.
+          $t = "$env:RUNNER_TEMP/tools"; New-Item -ItemType Directory -Force $t | Out-Null
+          gh release download tools --repo ${{ github.repository }} --dir $t --clobber
+          if (-not (Test-Path "$t/mpv.zip") -or -not (Test-Path "$t/ffmpeg.zip")) { throw "The 'tools' release is missing. Run the 'Pinned tools (mpv and ffmpeg)' workflow first." }
+          Expand-Archive "$t/mpv.zip" -DestinationPath desktop/vendor/mpv -Force
+          Expand-Archive "$t/ffmpeg.zip" -DestinationPath desktop/vendor/ffmpeg -Force
+          & desktop/vendor/mpv/mpv.exe --version | Select-Object -First 1
+          & desktop/vendor/ffmpeg/ffmpeg.exe -version | Select-Object -First 1
           $global:LASTEXITCODE = 0
 
       - name: Remember downloaded build tools

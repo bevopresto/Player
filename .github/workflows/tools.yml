@@ -1,0 +1,90 @@
+name: Pinned tools (mpv and ffmpeg)
+
+# Player's installer carries a fixed ("pinned") copy of mpv and ffmpeg, kept in the "tools" release on this
+# repository, so app updates stay small. This workflow looks after that copy:
+#  - the first time it runs (no "tools" release yet) it downloads both and pins them;
+#  - once a month it checks for a newer mpv release and, if there is one, opens an issue to say so (GitHub emails you);
+#  - "Run workflow" with "Replace the pinned tools" ticked (or a change to this file with "[refresh tools]" in the
+#    commit message) downloads the newest of both and pins those instead.
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/tools.yml']
+  schedule:
+    - cron: '17 22 1 * *'   # the 2nd of each month, about 9 am in Sydney
+  workflow_dispatch:
+    inputs:
+      refresh:
+        description: 'Replace the pinned tools with the newest mpv and ffmpeg'
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+  issues: write
+
+jobs:
+  tools:
+    runs-on: windows-latest
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      REPO: ${{ github.repository }}
+    steps:
+      - name: What is pinned now, and what is newest
+        id: look
+        shell: pwsh
+        run: |
+          $pinned = ''
+          gh release view tools --repo $env:REPO --json body --jq .body 2>$null | Set-Variable pinned
+          $exists = [bool]$pinned
+          $mpvNewest = (gh release view --repo mpv-player/mpv --json tagName --jq .tagName)
+          Write-Host "Pinned now:`n$pinned"
+          Write-Host "Newest mpv release: $mpvNewest"
+          "exists=$exists" >> $env:GITHUB_OUTPUT
+          "mpv=$mpvNewest" >> $env:GITHUB_OUTPUT
+          $mpvPinned = if ($pinned -match 'mpv (v[0-9.]+)') { $Matches[1] } else { '' }
+          "mpvpinned=$mpvPinned" >> $env:GITHUB_OUTPUT
+          $global:LASTEXITCODE = 0
+
+      - name: Download and pin mpv and ffmpeg
+        if: steps.look.outputs.exists != 'True' || github.event.inputs.refresh == 'true' || contains(github.event.head_commit.message, '[refresh tools]')
+        shell: pwsh
+        run: |
+          $t = "$env:RUNNER_TEMP/t"; New-Item -ItemType Directory -Force "$t/mpv", "$t/ff", "$t/out" | Out-Null
+          gh release download --repo mpv-player/mpv --pattern "*x86_64-w64-mingw32.zip" --dir "$t/mpv" --clobber
+          $mz = Get-ChildItem "$t/mpv" -Filter *.zip | Select-Object -First 1
+          if (-not $mz) { throw "Couldn't download mpv" }
+          Expand-Archive $mz.FullName -DestinationPath "$t/mpv/x" -Force
+          $exe = Get-ChildItem "$t/mpv/x" -Recurse -Filter mpv.exe | Select-Object -First 1
+          Compress-Archive -Path "$($exe.DirectoryName)/*" -DestinationPath "$t/out/mpv.zip" -Force
+          $mpvVer = (& $exe.FullName --version | Select-Object -First 1)
+
+          # A numbered ffmpeg release build (not the daily one), from BtbN's builds on GitHub.
+          gh release download latest --repo BtbN/FFmpeg-Builds --pattern "ffmpeg-n*-latest-win64-gpl-[0-9]*.zip" --dir "$t/ff" --clobber
+          $fz = Get-ChildItem "$t/ff" -Filter *.zip | Sort-Object Name -Descending | Select-Object -First 1
+          if (-not $fz) { gh release download latest --repo BtbN/FFmpeg-Builds --pattern "ffmpeg-master-latest-win64-gpl.zip" --dir "$t/ff" --clobber; $fz = Get-ChildItem "$t/ff" -Filter *.zip | Select-Object -First 1 }
+          if (-not $fz) { throw "Couldn't download ffmpeg" }
+          Expand-Archive $fz.FullName -DestinationPath "$t/ff/x" -Force
+          $fexe = Get-ChildItem "$t/ff/x" -Recurse -Filter ffmpeg.exe | Select-Object -First 1
+          Compress-Archive -Path $fexe.FullName -DestinationPath "$t/out/ffmpeg.zip" -Force
+          $ffVer = (& $fexe.FullName -version | Select-Object -First 1)
+
+          $tag = '${{ steps.look.outputs.mpv }}'
+          $body = "Pinned on $(Get-Date -Format 'yyyy-MM-dd'):`n- mpv $tag ($mpvVer)`n- $ffVer ($($fz.Name))"
+          Write-Host $body
+          gh release delete tools --repo $env:REPO --cleanup-tag --yes 2>$null
+          $global:LASTEXITCODE = 0
+          gh release create tools "$t/out/mpv.zip" "$t/out/ffmpeg.zip" --repo $env:REPO --title "Pinned tools (mpv and ffmpeg)" --notes $body --prerelease
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+
+      - name: Say so if a newer mpv is out
+        if: steps.look.outputs.exists == 'True' && github.event.inputs.refresh != 'true' && steps.look.outputs.mpvpinned != '' && steps.look.outputs.mpvpinned != steps.look.outputs.mpv
+        shell: pwsh
+        run: |
+          $new = '${{ steps.look.outputs.mpv }}'; $old = '${{ steps.look.outputs.mpvpinned }}'
+          $title = "mpv $new is out (Player has $old)"
+          $open = gh issue list --repo $env:REPO --state open --search "in:title `"$title`"" --json number --jq length
+          if ($open -eq '0' -or -not $open) {
+            gh issue create --repo $env:REPO --title $title --body "A newer mpv is available. To use it: Actions -> 'Pinned tools (mpv and ffmpeg)' -> Run workflow, tick 'Replace the pinned tools', then release a new Player version (or ask Claude to). The newest ffmpeg comes along at the same time."
+          }
+          $global:LASTEXITCODE = 0
