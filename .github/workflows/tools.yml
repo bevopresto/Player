@@ -55,8 +55,7 @@ jobs:
           # or, if it has none, the long-running zhongfly builds.
           $names = gh release view --repo mpv-player/mpv --json assets --jq '.assets[].name'
           Write-Host "Official release files:`n$($names -join "`n")"
-          $pick = $names | Where-Object { $_ -match 'x86_64' -and $_ -match 'mingw|windows|win64' -and $_ -match '\.(zip|7z)$' } |
-                  Sort-Object { if ($_ -match 'mingw') { 0 } else { 1 } } | Select-Object -First 1
+          $pick = $names | Where-Object { $_ -match '^mpv-v[0-9.]+-x86_64-w64-mingw32(-full)?\.zip$' } | Select-Object -First 1
           if ($pick) { gh release download --repo mpv-player/mpv --pattern $pick --dir "$t/mpv" --clobber }
           else { gh release download --repo zhongfly/mpv-winbuild --pattern "mpv-x86_64-2*.7z" --dir "$t/mpv" --clobber }
           $mz = Get-ChildItem "$t/mpv" -File | Where-Object { $_.Extension -in '.zip', '.7z' } | Select-Object -First 1
