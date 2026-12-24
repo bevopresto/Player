@@ -98,7 +98,7 @@ jobs:
   # The Mac copies: mpv for Apple-chip and Intel Macs, and ffmpeg for each. Added to the same "tools" release.
   mac:
     needs: tools
-    runs-on: macos-15
+    runs-on: macos-15-intel   # GitHub has more of these free; it builds the Apple-chip app just as well
     env:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       REPO: ${{ github.repository }}
