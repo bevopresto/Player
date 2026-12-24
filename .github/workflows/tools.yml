@@ -119,7 +119,14 @@ jobs:
             [ -n "$pick" ] || { echo "No mpv macOS 15 $key build in $tag"; exit 1; }
             mkdir -p "$t/$arch" && gh release download "$tag" --repo mpv-player/mpv --pattern "$pick" --dir "$t/$arch" --clobber
             (cd "$t/$arch" && ditto -x -k "$pick" x)
-            app=$(find "$t/$arch/x" -maxdepth 3 -name 'mpv.app' -type d | head -1)
+            # the zip may hold mpv.app itself, or a tar or disk image with mpv.app inside
+            for tgz in $(find "$t/$arch/x" -name '*.tar*' -type f); do tar -xf "$tgz" -C "$(dirname "$tgz")"; done
+            for img in $(find "$t/$arch/x" -name '*.dmg' -type f); do
+              mnt=$(hdiutil attach -nobrowse -readonly "$img" | tail -1 | awk -F'\t' '{print $NF}')
+              cp -R "$mnt/mpv.app" "$t/$arch/x/" && hdiutil detach "$mnt" -quiet
+            done
+            find "$t/$arch/x" -maxdepth 4 | head -20
+            app=$(find "$t/$arch/x" -maxdepth 6 -name 'mpv.app' -type d | head -1)
             [ -n "$app" ] || { echo "mpv.app not found in $pick"; exit 1; }
             out=$([ "$arch" = intel ] && echo x64 || echo arm64)
             (cd "$(dirname "$app")" && ditto -c -k --keepParent mpv.app "$t/out/mpv-mac-$out.zip")
