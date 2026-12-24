@@ -9,8 +9,11 @@ const APP_DIR = path.join(__dirname, 'helper');
 const ASSETS = path.join(__dirname, 'assets');
 const PORT = 5180;   // not 5173, so the old start.bat version can still run alongside while you switch over
 
-// Settings, sign-in and logs live here, so app updates never touch them (the same folder the sign-in already used).
-const DATA = path.join(process.env.LOCALAPPDATA || app.getPath('userData'), 'PlexPlayer');
+const MAC = process.platform === 'darwin';
+// Settings, sign-in and logs live here, so app updates never touch them (on Windows, the same folder the sign-in
+// already used; on a Mac, ~/Library/Application Support/PlexPlayer).
+const DATA = MAC ? path.join(app.getPath('appData'), 'PlexPlayer')
+  : path.join(process.env.LOCALAPPDATA || app.getPath('userData'), 'PlexPlayer');
 
 if (!app.requestSingleInstanceLock()) { app.quit(); process.exit(0); }
 
@@ -21,11 +24,15 @@ let update = { available: false, version: '' };
 /* ---------- first run: bring settings across from the old folder version ---------- */
 function bringAcross() {
   try { fs.mkdirSync(DATA, { recursive: true }); } catch { /* exists */ }
-  const home = process.env.USERPROFILE || '';
+  const home = process.env.USERPROFILE || process.env.HOME || '';
+  const cloud = path.join(home, 'Library', 'CloudStorage');
+  let macOneDrive = [];
+  if (MAC) { try { macOneDrive = fs.readdirSync(cloud).filter((n) => /^OneDrive/i.test(n)).map((n) => path.join(cloud, n, 'App Development', 'Plex Client')); } catch { /* none */ } }
   const old = [
     'G:\\OneDrive\\App Development\\Plex Client',
     'X:\\OneDrive\\App Development\\Plex Client',
     home && path.join(home, 'OneDrive', 'App Development', 'Plex Client'),
+    ...macOneDrive,
   ].filter(Boolean).find((d) => { try { return fs.existsSync(path.join(d, 'config.json')); } catch { return false; } });
   const target = path.join(DATA, 'config.json');
   if (!fs.existsSync(target)) {
@@ -34,6 +41,13 @@ function bringAcross() {
     delete cfg.mpvPath;   // the app brings its own mpv
     delete cfg.port;
     try { fs.writeFileSync(target, JSON.stringify(cfg, null, 2) + '\n'); } catch { /* defaults it is */ }
+  }
+  // a Mac that ran the folder version (start.command) kept its Plex sign-in in ~/.plex-player
+  if (MAC) {
+    try {
+      const a = path.join(home, '.plex-player', 'plex-auth.json');
+      if (!fs.existsSync(path.join(DATA, 'plex-auth.json')) && fs.existsSync(a)) fs.copyFileSync(a, path.join(DATA, 'plex-auth.json'));
+    } catch { /* sign in again */ }
   }
   // remembered sound lags and AirPlay pairings come too, if they are there
   if (old) for (const f of ['sound-delays.json', 'airplay-credentials.json']) {
@@ -46,9 +60,14 @@ function startHelper() {
   process.env.PLAYER_APP = '1';
   process.env.PLAYER_DATA_DIR = DATA;
   process.env.PORT = String(PORT);
-  const mpv = path.join(APP_DIR, 'mpv', 'mpv.exe');
+  process.env.PLEX_PLAYER_DATA = DATA;   // the Plex sign-in
+  const mpv = MAC ? path.join(APP_DIR, 'mpv', 'mpv.app', 'Contents', 'MacOS', 'mpv') : path.join(APP_DIR, 'mpv', 'mpv.exe');
+  const ffmpeg = path.join(APP_DIR, 'ffmpeg', MAC ? 'ffmpeg' : 'ffmpeg.exe');
+  if (MAC) {
+    // A downloaded app's files are marked "from the internet"; once Player itself is allowed, let its own mpv and ffmpeg run too.
+    try { require('child_process').execFileSync('xattr', ['-dr', 'com.apple.quarantine', path.join(APP_DIR, 'mpv'), path.join(APP_DIR, 'ffmpeg')], { stdio: 'ignore' }); } catch { /* not marked, or can't change: fine */ }
+  }
   if (fs.existsSync(mpv)) process.env.MPV_PATH = mpv;
-  const ffmpeg = path.join(APP_DIR, 'ffmpeg', 'ffmpeg.exe');
   if (fs.existsSync(ffmpeg)) process.env.FFMPEG_PATH = ffmpeg;
   helper = require(path.join(APP_DIR, 'server.js'));
   return helper.ready;
@@ -100,8 +119,32 @@ function createWindow(addr) {
 
 /* ---------- updates (installed app only; it checks the GitHub release page) ---------- */
 let autoUpdater = null;
+function newer(a, b) {   // is version a later than b?
+  const x = String(a).replace(/^v/, '').split('.').map(Number), y = String(b).replace(/^v/, '').split('.').map(Number);
+  for (let i = 0; i < 3; i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); }
+  return false;
+}
+// A Mac app that isn't signed with a paid Apple certificate can't replace itself, so on a Mac Player only checks for
+// a new version and offers the download (open it and drag Player into Applications, as the first time).
+function setupMacUpdates() {
+  const arch = process.arch === 'arm64' ? 'arm64' : 'x64';
+  const check = async () => {
+    try {
+      const r = await fetch('https://api.github.com/repos/bevopresto/Player/releases/latest', { headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'Player' } });
+      if (!r.ok) return;
+      const rel = await r.json();
+      const v = String(rel.tag_name || '').replace(/^v/, '');
+      const dmg = (rel.assets || []).find((a) => a.name === `Player-${v}-mac-${arch}.dmg`);
+      if (v && dmg && newer(v, app.getVersion())) { update = { available: true, version: v, mac: true, url: dmg.browser_download_url }; pushUpdate(); }
+    } catch { /* no internet: try later */ }
+  };
+  setTimeout(check, 15000);
+  setInterval(check, 6 * 60 * 60 * 1000);
+}
+ipcMain.on('player:open-update', () => { if (update.mac && update.url) shell.openExternal(update.url); });
 function setupUpdates() {
   if (!app.isPackaged) return;
+  if (MAC) return setupMacUpdates();
   try { autoUpdater = require('electron-updater').autoUpdater; } catch { return; }
   autoUpdater.autoDownload = true;
   autoUpdater.autoInstallOnAppQuit = true;
@@ -137,7 +180,7 @@ app.on('window-all-closed', () => app.quit());
 app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.show(); win.focus(); } });
 
 app.whenReady().then(async () => {
-  app.setAppUserModelId('com.bev.player');
+  if (!MAC) app.setAppUserModelId('com.bev.player');
   bringAcross();
   let addr;
   try { addr = await startHelper(); }

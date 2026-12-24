@@ -233,3 +233,17 @@ the same helper inside itself and keeps itself up to date from GitHub.
   "Restart to update" pill appears in the bottom-right corner.
 - **New version:** change `version` in `desktop/package.json` and push. GitHub builds the installer and publishes it.
 - The app uses port 5180, so the start.bat version (port 5173) can still run alongside it while you switch over.
+
+## The Mac app
+
+The same Player, for Macs at home (macOS 15 Sequoia or later). Each release has two Mac files:
+`Player-<version>-mac-arm64.dmg` for Apple-chip Macs (M1 and later) and `Player-<version>-mac-x64.dmg` for Intel Macs
+(Apple menu → About This Mac shows which: "Chip: Apple M…" or "Processor: Intel").
+
+- **Installing:** open the .dmg and drag Player into Applications.
+- **The first time it opens:** the app isn't signed with a paid Apple certificate, so macOS stops it. Open Player once
+  (it will refuse), then go to System Settings → Privacy & Security, scroll down and click **Open Anyway**. After that
+  it opens normally.
+- **Settings and sign-in** live in `~/Library/Application Support/PlexPlayer`. Each Mac signs in to Plex once.
+- **Updates:** a Mac app that isn't signed can't replace itself, so Player says when a new version is out
+  ("Player X is available · Download"). Click it, open the download and drag Player into Applications again.

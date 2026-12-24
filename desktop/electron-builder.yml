@@ -28,6 +28,20 @@ nsis:
   shortcutName: Player
   installerIcon: assets/icon.ico
   uninstallerIcon: assets/icon.ico
+mac:
+  # Not signed with a paid Apple certificate, only "ad-hoc" signed, like Map Builder's Mac app.
+  # Built twice by GitHub: once for Apple-chip Macs (arm64) and once for Intel Macs (x64), each with its own mpv.
+  target:
+    - target: dmg
+  icon: assets/icon-mac.png
+  category: public.app-category.entertainment
+  identity: "-"
+  hardenedRuntime: false
+  gatekeeperAssess: false
+  artifactName: Player-${version}-mac-${arch}.${ext}
+  minimumSystemVersion: "15.0"   # the mpv inside needs macOS 15 (Sequoia) or later
+dmg:
+  title: Player
 publish:
   provider: github
   releaseType: release

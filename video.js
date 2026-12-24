@@ -12,6 +12,7 @@ const os = require('os');
 const path = require('path');
 
 const WIN = process.platform === 'win32';
+const MAC = process.platform === 'darwin';
 
 // What we ask mpv about once a second while a film plays.
 const PROPS = [
@@ -152,15 +153,18 @@ class VideoPlayer {
       '--keep-open=no', '--save-position-on-quit=no', '--osd-level=1',
       `--title=${job.title}`,
       // Picture: the modern renderer, hardware decoding, and (when a film can't be locked to the screen) smooth frame timing.
-      '--vo=gpu-next', '--gpu-api=d3d11', '--gpu-context=d3d11', '--d3d11-flip=yes',
-      `--hwdec=${c.videoHwdec || 'd3d11va,d3d11va-copy'}`,
+      ...(WIN ? ['--vo=gpu-next', '--gpu-api=d3d11', '--gpu-context=d3d11', '--d3d11-flip=yes']
+        : MAC ? ['--vo=gpu-next'] : ['--vo=gpu-next']),
+      `--hwdec=${c.videoHwdec || (WIN ? 'd3d11va,d3d11va-copy' : MAC ? 'videotoolbox,videotoolbox-copy' : 'auto-safe')}`,
       '--video-sync=display-resample', '--interpolation=yes', '--tscale=oversample',
       '--target-colorspace-hint=yes',
       // A 60 Mbps film needs a roomy buffer.
       '--cache=yes', '--demuxer-max-bytes=512MiB', '--demuxer-max-back-bytes=64MiB', '--demuxer-readahead-secs=120',
       '--network-timeout=30', '--alang=eng',
-      // Sound: wasapi in exclusive mode, so Windows leaves it alone.
-      '--ao=wasapi', '--audio-exclusive=yes', '--audio-client-name=Player',
+      // Sound: on Windows, wasapi in exclusive mode, so Windows leaves it alone. On a Mac, the Mac's own sound
+      // (shared, so other apps' sound and the volume keys still work; exclusive only for untouched HD sound).
+      ...(WIN ? ['--ao=wasapi', '--audio-exclusive=yes', '--audio-client-name=Player']
+        : MAC ? ['--ao=coreaudio', `--audio-exclusive=${passthrough ? 'yes' : 'no'}`] : []),
       `--http-header-fields=X-Plex-Token: ${this.token()}`,
       `--input-ipc-server=${ipc}`,
       `--log-file=${path.join(this.data, 'video-mpv-log.txt')}`,

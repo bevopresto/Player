@@ -1,4 +1,4 @@
-name: Build Windows app
+name: Build Windows and Mac apps
 
 # Runs when the version number in desktop/package.json changes (every new version), or when you press
 # "Run workflow" on the Actions page. (The version number is the one in desktop/package.json.)
@@ -84,3 +84,67 @@ jobs:
             "desktop/dist/latest.yml" `
             --target "${{ github.sha }}" --title "Player v$v" --notes "Windows installer for Player v$v." --latest
           if ($LASTEXITCODE -ne 0) { exit 1 }
+
+  # The Mac apps build after Windows and add their files to the same release:
+  # one for Apple-chip Macs (arm64) and one for Intel Macs (x64), each with its own pinned mpv and ffmpeg.
+  mac:
+    needs: windows
+    runs-on: macos-15-intel   # GitHub has more of these free; it builds the Apple-chip app just as well
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install
+        working-directory: desktop
+        run: npm install
+      - name: Get the pinned Mac tools
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -e
+          t="$RUNNER_TEMP/tools"; mkdir -p "$t"
+          gh release download tools --repo "${{ github.repository }}" --pattern '*-mac-*.zip' --dir "$t" --clobber
+          for arch in arm64 x64; do
+            v="desktop/vendor-$arch"; mkdir -p "$v/mpv" "$v/ffmpeg"
+            ditto -x -k "$t/mpv-mac-$arch.zip" "$v/mpv"
+            ditto -x -k "$t/ffmpeg-mac-$arch.zip" "$v/ffmpeg"
+            ls "$v/mpv" "$v/ffmpeg"
+          done
+          desktop/vendor-x64/mpv/mpv.app/Contents/MacOS/mpv --version | head -1 || true
+      - name: Remember downloaded build tools
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/Library/Caches/electron
+            ~/Library/Caches/electron-builder
+          key: mac-build-tools-${{ github.run_id }}
+          restore-keys: mac-build-tools-
+      - name: Build the Mac apps
+        working-directory: desktop
+        run: |
+          for arch in arm64 x64; do
+            ok=0
+            for i in 1 2 3 4 5; do
+              echo "Building for $arch, attempt $i of 5"
+              if PLAYER_VENDOR="vendor-$arch" npm run dist:mac -- --$arch; then ok=1; break; fi
+              sleep $((20 * i))
+            done
+            [ $ok = 1 ] || exit 1
+          done
+      - name: Keep downloaded build tools for next time
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ~/Library/Caches/electron
+            ~/Library/Caches/electron-builder
+          key: mac-build-tools-${{ github.run_id }}
+      - name: Add them to the release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          v=$(node -p "require('./desktop/package.json').version")
+          ls -la desktop/dist
+          gh release upload "v$v" "desktop/dist/Player-$v-mac-arm64.dmg" "desktop/dist/Player-$v-mac-x64.dmg" --clobber
+          gh release edit "v$v" --notes "Player v$v. Windows: Player-Setup-$v.exe. Mac: Player-$v-mac-arm64.dmg for Apple-chip Macs (M1 and later), Player-$v-mac-x64.dmg for Intel Macs. Macs need macOS 15 (Sequoia) or later."

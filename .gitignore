@@ -13,5 +13,6 @@ ffmpeg/
 desktop/node_modules/
 desktop/helper/
 desktop/vendor/
+desktop/vendor-*/
 desktop/dist/
 .DS_Store

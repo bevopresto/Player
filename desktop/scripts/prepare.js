@@ -5,7 +5,7 @@ const path = require('path');
 
 const ROOT = path.join(__dirname, '..', '..');
 const OUT = path.join(__dirname, '..', 'helper');
-const VENDOR = path.join(__dirname, '..', 'vendor');
+const VENDOR = path.join(__dirname, '..', process.env.PLAYER_VENDOR || 'vendor');   // the Mac build has one per chip type
 
 // What the helper needs at run time. Everything else (desktop, .github, logs, start.bat and friends) stays out.
 const KEEP = [
