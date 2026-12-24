@@ -34,8 +34,7 @@ jobs:
         id: look
         shell: pwsh
         run: |
-          $pinned = ''
-          gh release view tools --repo $env:REPO --json body --jq .body 2>$null | Set-Variable pinned
+          $pinned = (gh release view tools --repo $env:REPO --json body --jq .body 2>$null) -join "`n"
           $exists = [bool]$pinned
           $mpvNewest = (gh release view --repo mpv-player/mpv --json tagName --jq .tagName)
           Write-Host "Pinned now:`n$pinned"
