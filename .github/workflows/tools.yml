@@ -95,3 +95,48 @@ jobs:
             gh issue create --repo $env:REPO --title $title --body "A newer mpv is available. To use it: Actions -> 'Pinned tools (mpv and ffmpeg)' -> Run workflow, tick 'Replace the pinned tools', then release a new Player version (or ask Claude to). The newest ffmpeg comes along at the same time."
           }
           $global:LASTEXITCODE = 0
+
+  # The Mac copies: mpv for Apple-chip and Intel Macs, and ffmpeg for each. Added to the same "tools" release.
+  mac:
+    needs: tools
+    runs-on: macos-15
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      REPO: ${{ github.repository }}
+    steps:
+      - name: Pin the Mac tools (if they're missing, or when replacing)
+        run: |
+          have=$(gh release view tools --repo "$REPO" --json assets --jq '.assets[].name' 2>/dev/null || true)
+          refresh='${{ github.event.inputs.refresh }}'
+          msg='${{ contains(github.event.head_commit.message, '[refresh tools]') }}'
+          if echo "$have" | grep -q '^mpv-mac-arm64.zip$' && [ "$refresh" != "true" ] && [ "$msg" != "true" ]; then echo "Mac tools already pinned"; exit 0; fi
+          set -e
+          t="$RUNNER_TEMP/m"; mkdir -p "$t/out"
+          names=$(gh release view --repo mpv-player/mpv --json assets,tagName --jq '.assets[].name')
+          tag=$(gh release view --repo mpv-player/mpv --json tagName --jq .tagName)
+          for a in arm64:arm intel:intel; do
+            arch=${a%%:*}; key=${a##*:}
+            pick=$(echo "$names" | grep -E "^mpv-v[0-9.]+-macos-15-${key}\.zip$" | head -1)
+            [ -n "$pick" ] || { echo "No mpv macOS 15 $key build in $tag"; exit 1; }
+            mkdir -p "$t/$arch" && gh release download "$tag" --repo mpv-player/mpv --pattern "$pick" --dir "$t/$arch" --clobber
+            (cd "$t/$arch" && ditto -x -k "$pick" x)
+            app=$(find "$t/$arch/x" -maxdepth 3 -name 'mpv.app' -type d | head -1)
+            [ -n "$app" ] || { echo "mpv.app not found in $pick"; exit 1; }
+            out=$([ "$arch" = intel ] && echo x64 || echo arm64)
+            (cd "$(dirname "$app")" && ditto -c -k --keepParent mpv.app "$t/out/mpv-mac-$out.zip")
+          done
+          # ffmpeg: the static Mac builds published by the ffmpeg-static project (ffmpeg 6.1, plenty for sound)
+          fnames=$(gh release view b6.1.1 --repo eugeneware/ffmpeg-static --json assets --jq '.assets[].name')
+          for arch in arm64 x64; do
+            f=$(echo "$fnames" | grep -E "^ffmpeg-darwin-${arch}(\.gz)?$" | head -1)
+            [ -n "$f" ] || { echo "No ffmpeg for darwin-$arch"; exit 1; }
+            mkdir -p "$t/ff-$arch" && gh release download b6.1.1 --repo eugeneware/ffmpeg-static --pattern "$f" --dir "$t/ff-$arch" --clobber
+            if [[ "$f" == *.gz ]]; then gunzip -f "$t/ff-$arch/$f"; f=${f%.gz}; fi
+            mv "$t/ff-$arch/$f" "$t/ff-$arch/ffmpeg" && chmod +x "$t/ff-$arch/ffmpeg"
+            (cd "$t/ff-$arch" && ditto -c -k ffmpeg "$t/out/ffmpeg-mac-$arch.zip")
+          done
+          ls -la "$t/out"
+          gh release upload tools "$t"/out/*.zip --repo "$REPO" --clobber
+          body=$(gh release view tools --repo "$REPO" --json body --jq .body | grep -v '^- Mac:')
+          gh release edit tools --repo "$REPO" --notes "$body
+          - Mac: mpv $tag (macOS 15 builds, Apple chip and Intel), ffmpeg 6.1.1 (ffmpeg-static)"
