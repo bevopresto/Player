@@ -1231,7 +1231,7 @@ function startSearch() {
   if (searchStarted) return;
   searchStarted = true;
   searchUi = initSearch({
-    api: { coverUrl: (...a) => api.coverUrl(...a), searchTracks: (...a) => api.searchTracks(...a), posterUrl: (...a) => api.posterUrl(...a), withActor: (...a) => api.withActor(...a) },
+    api: { coverUrl: (...a) => api.coverUrl(...a), searchTracks: (...a) => api.searchTracks(...a), posterUrl: (...a) => api.posterUrl(...a), withActor: (...a) => api.withActor(...a), searchPeople: (...a) => api.searchPeople(...a) },
     getCards: () => cards,
     getVideo: async () => {
       const films = await api.allMovies().catch(() => []);

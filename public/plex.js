@@ -464,6 +464,20 @@ export class Api {
     return m ? { ...toMovie(m), cast: castOf(m) } : null;
   }
 
+  // People (actors) whose name matches a search, from Plex's own search: [{ id, name, thumb }]
+  async searchPeople(q) {
+    const mc = await this.call('/hubs/search', { query: q, limit: 12, includeCollections: 0 });
+    const out = [], seen = new Set();
+    for (const hub of mc.Hub || []) {
+      if (!/actor|cast|people|person/i.test(`${hub.type || ''} ${hub.hubIdentifier || ''}`)) continue;
+      for (const d of [...(hub.Directory || []), ...(hub.Metadata || [])]) {
+        const name = d.tag || d.title; const id = str(d.id || d.ratingKey || '');
+        if (!name || seen.has(name)) continue; seen.add(name);
+        out.push({ id, name, thumb: d.thumb || '' });
+      }
+    }
+    return out;
+  }
   // Everything on the server with a given actor: films and TV shows from every library.
   async withActor(person) {
     const secs = ((await this.call('/library/sections')).Directory || []).filter((d) => d.type === 'movie' || d.type === 'show');

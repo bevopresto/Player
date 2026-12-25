@@ -25,7 +25,7 @@ export function initSearch({ api, getCards, getVideo, onAlbum, onArtist, onTrack
   const input = document.getElementById('searchInput');
   const results = document.getElementById('searchResults');
   const openers = [document.getElementById('searchBtn')].filter(Boolean);
-  let isOpen = false, seq = 0, timer = 0, tracks = [], tracksState = 'idle', video = { films: [], shows: [] }, videoLoaded = false, rows = [], sel = -1, lastFocus = null;
+  let isOpen = false, seq = 0, timer = 0, people = [], person = null, works = null, pinned = null, tracks = [], tracksState = 'idle', video = { films: [], shows: [] }, videoLoaded = false, rows = [], sel = -1, lastFocus = null;
 
   const tokensOf = (q) => norm(q).split(/\s+/).filter(Boolean);
 
@@ -67,12 +67,24 @@ export function initSearch({ api, getCards, getVideo, onAlbum, onArtist, onTrack
     if (!q) { results.innerHTML = '<p class="s-hint">Search your music, films and TV shows.</p>'; return; }
     const { tokens, albums, artists } = find(q);
     let html = '';
-    const row = (kind, attrs, img, title, sub, meta) => {
+    const row = (kind, attrs, img, title, sub, meta, round) => {
       rows.push({ kind, ...attrs });
       return `<button type="button" class="sr" role="option" aria-selected="false" data-r="${rows.length - 1}">` +
-        `<span class="sr-art${kind === 'artist' ? ' round' : ''}">${img ? `<img src="${esc(img)}" alt="" loading="lazy" decoding="async">` : ''}</span>` +
+        `<span class="sr-art${kind === 'artist' || kind === 'person' ? ' round' : ''}">${img ? `<img src="${esc(img)}" alt="" loading="lazy" decoding="async">` : ''}</span>` +
         `<span class="sr-text"><b>${title}</b>${sub ? `<small>${sub}</small>` : ''}</span>${meta ? `<span class="sr-meta">${esc(meta)}</span>` : ''}</button>`;
     };
+    // an actor whose name is the search: everything of theirs on the server, first
+    if (person && works) {
+      const lib = (x) => (x.lib && !/^(movies|tv shows)$/i.test(x.lib) ? esc(x.lib) : '');
+      if (works.films.length) { html += `<section class="sg"><h3>Films with ${esc(person.name)} (${works.films.length})</h3>`; for (const f of works.films) html += row('film', { id: f.id }, f.thumb ? api.posterUrl(f.thumb, 96) : '', esc(f.title), lib(f), f.year || ''); html += '</section>'; }
+      if (works.shows.length) { html += `<section class="sg"><h3>TV shows with ${esc(person.name)} (${works.shows.length})</h3>`; for (const f of works.shows) html += row('show', { id: f.id }, f.thumb ? api.posterUrl(f.thumb, 96) : '', esc(f.title), lib(f), f.year || ''); html += '</section>'; }
+    } else if (person && !works) html += `<section class="sg"><h3>${esc(person.name)}</h3><p class="s-note">Finding their films and shows…</p></section>`;
+    const others = people.filter((p) => !person || p.name !== person.name);
+    if (others.length) {
+      html += '<section class="sg"><h3>People</h3>';
+      for (const p of others.slice(0, 4)) html += row('person', { person: p }, p.thumb ? api.posterUrl(p.thumb, 96) : '', lit(p.name, tokens), 'Films and shows on your server', '');
+      html += '</section>';
+    }
     if (artists.length) {
       html += '<section class="sg"><h3>Artists</h3>';
       for (const e of artists.slice(0, 4)) html += row('artist', { name: e.name }, e.cover ? api.coverUrl(e.cover, 96) : '', lit(e.name, tokens), `${e.count} ${e.count === 1 ? 'album' : 'albums'}`, '');
@@ -116,6 +128,7 @@ export function initSearch({ api, getCards, getVideo, onAlbum, onArtist, onTrack
 
   function activate(i) {
     const r = rows[i]; if (!r) return;
+    if (r.kind === 'person') { pinned = r.person; input.value = r.person.name; input.focus(); run(); return; }   // stays open: fills in the search
     close();
     if (r.kind === 'artist') onArtist(r.name);
     else if (r.kind === 'album') onAlbum(r.id);
@@ -129,8 +142,25 @@ export function initSearch({ api, getCards, getVideo, onAlbum, onArtist, onTrack
     const q = input.value.trim(), mine = ++seq;
     clearTimeout(timer);
     tracks = [];
+    if (pinned && norm(pinned.name) !== norm(q)) pinned = null;   // typed something else: no longer that person
+    person = pinned; works = null; people = [];
     if (!q) { tracksState = 'idle'; return render(); }
     tracksState = 'loading'; render();
+    // people: Plex's search for actors; an exact name match (or a clicked actor) also lists their films and shows
+    if (api.searchPeople && q.length >= 3) {
+      setTimeout(async () => {
+        if (mine !== seq) return;
+        try { people = await api.searchPeople(q); } catch { people = []; }
+        if (mine !== seq) return;
+        if (!person) person = people.find((p) => norm(p.name) === norm(q)) || null;
+        render();
+        if (person && api.withActor) {
+          try { works = await api.withActor(person); } catch { works = { films: [], shows: [] }; }
+          if (mine !== seq) return;
+          const keep = sel; render(); if (keep > 0 && keep < rows.length) select(keep, false);
+        }
+      }, 220);
+    }
     timer = setTimeout(async () => {
       try { const list = await api.searchTracks(q); if (mine !== seq) return; tracks = list; tracksState = 'done'; }
       catch { if (mine !== seq) return; tracksState = 'error'; }
@@ -171,29 +201,11 @@ export function initSearch({ api, getCards, getVideo, onAlbum, onArtist, onTrack
     if ((e.key === 'k' || e.key === 'K') && (e.ctrlKey || e.metaKey)) { e.preventDefault(); isOpen ? close() : open(); }
     else if (e.key === '/' && !typing && !e.ctrlKey && !e.metaKey && !e.altKey && !isOpen) { e.preventDefault(); open(); }
   });
-  // An actor's page, in the search window: every film and show of theirs on the server. Typing goes back to searching.
-  async function openPerson(person) {
-    if (!person || !api.withActor) return;
+  // Clicking an actor on a film's or show's page: opens search with their name filled in.
+  function openPerson(p) {
+    if (!p) return;
     open();
-    const mine = ++seq;
-    const head = `<div class="sp-head">${person.thumb ? `<img src="${esc(api.posterUrl(person.thumb, 160))}" alt="" onerror="this.remove()">` : ''}<div><h3>${esc(person.name)}</h3><p class="s-note">On your Plex server</p></div></div>`;
-    results.innerHTML = head + '<p class="s-hint">Looking…</p>';
-    rows = []; sel = -1;
-    let got;
-    try { got = await api.withActor(person); } catch { got = null; }
-    if (mine !== seq || !isOpen) return;
-    if (!got) { results.innerHTML = head + '<p class="s-hint">Couldn’t ask Plex just now.</p>'; return; }
-    let html = head;
-    const row = (kind, x) => {
-      rows.push({ kind, id: x.id });
-      return `<button type="button" class="sr" role="option" aria-selected="false" data-r="${rows.length - 1}"><span class="sr-art">${x.thumb ? `<img src="${esc(api.posterUrl(x.thumb, 96))}" alt="" loading="lazy" decoding="async">` : ''}</span>`
-        + `<span class="sr-text"><b>${esc(x.title)}</b>${x.lib && !/^(movies|tv shows)$/i.test(x.lib) ? `<small>${esc(x.lib)}</small>` : ''}</span><span class="sr-meta">${x.year || ''}</span></button>`;
-    };
-    if (got.films.length) html += `<section class="sg"><h3>Films (${got.films.length})</h3>${got.films.map((x) => row('film', x)).join('')}</section>`;
-    if (got.shows.length) html += `<section class="sg"><h3>TV shows (${got.shows.length})</h3>${got.shows.map((x) => row('show', x)).join('')}</section>`;
-    if (!got.films.length && !got.shows.length) html += '<p class="s-hint">Nothing else of theirs on the server.</p>';
-    results.innerHTML = html;
-    if (rows.length) select(0, false);
+    pinned = p; input.value = p.name; run();
   }
 
   return { open, close, openPerson, get isOpen() { return isOpen; } };
