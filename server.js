@@ -375,10 +375,10 @@ const FACTS_FILE = () => path.join(DATA, 'film-facts.json');
 async function factsRoute(req, res) {
   if (req.headers['x-player'] !== '1') return json(res, 403, { ok: false, error: 'Not allowed' });
   const u = new URL(req.url, 'http://localhost'), p = (n) => u.searchParams.get(n) || '';
-  const key = artKeys().tmdb, pid = p('plex');
+  const key = artKeys().tmdb, pid = p('plex'), show = p('kind') === 'show', ck = (show ? 's' : '') + pid;
   if (!key) return json(res, 200, { ok: true, facts: null, needKey: true });
   if (!factsCache) { try { factsCache = JSON.parse(fs.readFileSync(FACTS_FILE(), 'utf8')) || {}; } catch { factsCache = {}; } }
-  const hit = /^\d+$/.test(pid) && factsCache[pid];
+  const hit = /^\d+$/.test(pid) && factsCache[ck];
   if (hit && Date.now() - hit.at < (hit.facts ? 14 : 3) * 86400000) return json(res, 200, { ok: true, facts: hit.facts });
   const ids = {};
   if (/^\d+$/.test(pid) && plexAuth.token) {
@@ -388,9 +388,9 @@ async function factsRoute(req, res) {
     } catch { /* search by title instead */ }
   }
   try {
-    const facts = await lookup.filmFacts(p('title'), p('year'), ids, key);
+    const facts = await (show ? lookup.showFacts : lookup.filmFacts)(p('title'), p('year'), ids, key);
     if (/^\d+$/.test(pid)) {
-      factsCache[pid] = { at: Date.now(), facts };
+      factsCache[ck] = { at: Date.now(), facts };
       try { fs.writeFileSync(FACTS_FILE(), JSON.stringify(factsCache)); } catch { /* fine: asks again next time */ }
     }
     json(res, 200, { ok: true, facts });

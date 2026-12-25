@@ -277,4 +277,14 @@ async function filmFacts(title, year, ids, key) {
   };
 }
 
-module.exports = { findArt, filmFacts, route };
+// For a TV show: just the Australian classification, where TMDB has one.
+async function showFacts(title, year, ids, key) {
+  if (!key) return null;
+  const id = await tmdbId('show', title, year, ids, key);
+  if (!id) return null;
+  const j = await getJson(`${TMDB}/3/tv/${id}/content_ratings?api_key=${encodeURIComponent(key)}`);
+  const au = ((j && j.results) || []).find((r) => r.iso_3166_1 === 'AU');
+  return { tmdb: String(id), certAU: (au && au.rating ? String(au.rating).trim() : '') };
+}
+
+module.exports = { findArt, filmFacts, showFacts, route };

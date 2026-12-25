@@ -569,6 +569,7 @@ export class Api {
   // Sharper pictures found online (Apple; for albums also the Cover Art Archive): [{ url, thumb, source, label }]
   // Box office, budget and the Australian classification from TMDB (null without a TMDB key)
   filmFacts(plexId, title, year) { return this.lookup('facts', { plex: plexId, title, year: year || '' }).then((b) => b.facts || null); }
+  showFacts(plexId, title, year) { return this.lookup('facts', { kind: 'show', plex: plexId, title, year: year || '' }).then((b) => b.facts || null); }
   lookupArt(kind, title, artist, year, pic, plexId) { return this.lookup('art', { kind, title, artist: artist || '', year: year || '', pic: pic || 'poster', plex: plexId || '' }).then((b) => ({ list: b.list || [], notes: b.notes || [] })); }
   // Your TMDB / fanart.tv keys, kept in the helper's settings on this computer. Reading only says whether each is set.
   async artKeys() { const r = await fetch('/local/artkeys', { headers: { 'X-Player': '1' } }); return r.json(); }
@@ -621,7 +622,7 @@ export class Api {
   }
   async show(id) {
     const m = ((await this.call(`/library/metadata/${str(id)}`)).Metadata || [])[0];
-    return m ? { ...toShow(m), cast: castOf(m) } : null;
+    return m ? { ...toShow(m), cast: castOf(m), scores: scoresOf(m) } : null;
   }
   // Seasons (Specials is season 0) and every episode, in order.
   async showSeasons(id) {

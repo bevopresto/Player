@@ -1,5 +1,6 @@
 import { cropHtml, wireCrop, cropValue } from './crop.js';
 import { castHtml, wireCast } from './castrow.js';
+import { certHtml, scoresHtml } from './filmmeta.js';
 import { createTheme } from './theme.js';
 // The TV pages.
 //
@@ -309,11 +310,26 @@ export function initTv({ root, esc, getApi, onBeforePlay, onEdited, musicBusy, o
     renderInfo(); renderEpisodes();
   }
 
+  // The Australian classification from TMDB (needs the TMDB key), swapped in when it arrives
+  async function loadCert(s) {
+    const api = getApi();
+    if (s.certAU !== undefined || !api.showFacts) return;
+    s.certAU = '';
+    let x = null;
+    try { x = await api.showFacts(s.id, s.title, s.year); } catch { return; }
+    if (!x || !x.certAU) return;
+    s.certAU = x.certAU;
+    if (current !== s) return;
+    const meta = detail.querySelector('.mv-meta'); if (!meta) return;
+    const old = meta.querySelector('.mv-cert'); if (old) old.remove();
+    meta.insertAdjacentHTML('afterbegin', certHtml(x.certAU)); meta.querySelector('.mv-cert').title = 'Australian classification';
+  }
+
   function renderInfo() {
     const s = current, box = detail.querySelector('.tv-info');
     if (!box) return;
     const nu = nextUp(episodes);
-    const bits = [s.year || '', s.rating, s.seasons ? `${s.seasons} season${s.seasons === 1 ? '' : 's'}` : '', s.episodes ? `${s.episodes} episodes` : ''].filter(Boolean);
+    const meta = [s.year || '', s.seasons ? `${s.seasons} season${s.seasons === 1 ? '' : 's'}` : '', s.episodes ? `${s.episodes} episodes` : '', (s.genres || []).slice(0, 3).join(' · '), s.network || ''].filter(Boolean);
     let label = '', sub = '';
     if (nu) {
       const e = nu.ep, tag = `${e.season === 0 ? 'Special' : 'S' + e.season} · E${e.number}`;
@@ -324,8 +340,8 @@ export function initTv({ root, esc, getApi, onBeforePlay, onEdited, musicBusy, o
     }
     box.innerHTML = `
       <h2>${esc(s.title)}</h2>
-      <p class="mv-dim">${esc(bits.join(' · '))}</p>
-      ${s.genres && s.genres.length ? `<p class="mv-fine">${esc(s.genres.slice(0, 4).join(' · '))}${s.network || s.studio ? ` · ${esc(s.network || s.studio)}` : ''}</p>` : ''}
+      <p class="mv-meta">${certHtml(s.certAU || s.rating)}${meta.map((x, i) => `<span${s.network && i === meta.length - 1 ? ' class="mv-net"' : ''}>${esc(x)}</span>`).join('')}</p>
+      ${scoresHtml(s.scores)}
       <p class="mv-dim mv-summary">${esc(s.summary)}</p>
       <div class="mv-actions">${label ? `<button type="button" class="btn primary tv-next" title="${esc(sub)}">${esc(label)}</button>` : ''}</div>
       ${sub ? `<p class="mv-fine tv-nextsub">${esc(sub)}</p>` : ''}`;
@@ -566,7 +582,8 @@ export function initTv({ root, esc, getApi, onBeforePlay, onEdited, musicBusy, o
     const api = getApi();
     const [info, ss, eps] = await Promise.allSettled([api.show(id), api.showSeasons(id), api.showEpisodes(id)]);
     if (!current || current.id !== id) return;
-    if (info.status === 'fulfilled' && info.value) { const v = info.value; Object.assign(s, { cast: v.cast || s.cast || [], theme: v.theme || s.theme || '', summary: v.summary || s.summary, art: v.art || s.art, thumb: v.thumb || s.thumb, genres: v.genres, rating: v.rating, studio: v.studio, network: v.network, libKey: s.libKey || v.libKey, episodes: v.episodes, seasons: v.seasons, watched: v.watched }); }
+    if (info.status === 'fulfilled' && info.value) { const v = info.value; Object.assign(s, { cast: v.cast || s.cast || [], theme: v.theme || s.theme || '', summary: v.summary || s.summary, art: v.art || s.art, thumb: v.thumb || s.thumb, genres: v.genres, rating: v.rating, studio: v.studio, network: v.network, libKey: s.libKey || v.libKey, episodes: v.episodes, seasons: v.seasons, watched: v.watched, scores: v.scores || [] }); }
+    loadCert(s);
     seasons = ss.status === 'fulfilled' ? ss.value : [];
     episodes = eps.status === 'fulfilled' ? eps.value : [];
     episodesLoaded = true;
