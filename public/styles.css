@@ -1209,9 +1209,6 @@ body:is([data-view="home"],[data-view="movies"],[data-view="tv"]) .topbar .topri
 .fs .ic.rpt{margin-right:calc(-48px - clamp(18px,3vw,34px))}
 /* theme music switch on a TV show's page */
 .mv-topr{display:flex;align-items:center;gap:.6rem}
-.tv-themebtn{font:inherit;font-size:.78rem;padding:.35rem .8rem;border-radius:999px;border:1px solid rgba(255,255,255,.35);background:rgba(0,0,0,.35);color:#fff;cursor:pointer;opacity:.75;-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
-.tv-themebtn:hover{opacity:1}
-.tv-themebtn[aria-pressed="false"]{opacity:.5}
 /* picture sizes in the Edit window: a size tag on each option, and the "Hide small" switch */
 .mv-pic{position:relative}
 .mv-pic[hidden]{display:none}

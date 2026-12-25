@@ -283,7 +283,7 @@ export function initTv({ root, esc, getApi, onBeforePlay, onEdited, musicBusy, o
       ? `<span class="mv-stage mv-bigstage" style="--cover:url('${esc(api.posterUrl(s.thumb, 240))}')"><i class="mv-glow"></i><span class="mv-poster"><img alt="" src="${esc(api.posterUrl(s.thumb, 900))}"></span></span>`
       : '<div class="mv-bigposter"></div>';
     detail.innerHTML = `${heroHtml(s)}
-      <div class="mv-top"><button type="button" class="btn ghost back mv-back">← ${returnTo ? 'Home' : 'TV Shows'}</button><span class="mv-topr"><button type="button" class="tv-themebtn" aria-pressed="${theme.on}" title="Play the show's theme tune softly on this page">${theme.on ? '♪ Theme music: on' : '♪ Theme music: off'}</button><button type="button" class="btn ghost back mv-editbtn">${PENCIL} Edit</button></span></div>
+      <div class="mv-top"><button type="button" class="btn ghost back mv-back">← ${returnTo ? 'Home' : 'TV Shows'}</button><span class="mv-topr"><button type="button" class="btn ghost back mv-editbtn">${PENCIL} Edit</button></span></div>
       <div class="mv-cols tv-cols">${poster}<div class="mv-info tv-info"></div></div>
       <section class="tv-eps" aria-label="Episodes">
         <div class="tv-epshead"><h3>Episodes</h3><div class="tv-chips" role="group" aria-label="Jump to a season"></div></div>
@@ -292,12 +292,6 @@ export function initTv({ root, esc, getApi, onBeforePlay, onEdited, musicBusy, o
       <section class="tv-ep" aria-live="polite"></section>`;
     detail.querySelector('.mv-back').addEventListener('click', close);
     detail.querySelector('.mv-editbtn').addEventListener('click', openEdit);
-    detail.querySelector('.tv-themebtn').addEventListener('click', (ev) => {
-      theme.setOn(!theme.on);
-      ev.currentTarget.setAttribute('aria-pressed', String(theme.on));
-      ev.currentTarget.textContent = theme.on ? '♪ Theme music: on' : '♪ Theme music: off';
-      if (theme.on && current && current.theme) theme.play('/plex' + current.theme);
-    });
     detail.querySelectorAll('.hm-arrow').forEach((a) => a.addEventListener('click', () => {
       const t = detail.querySelector('.tv-track');
       t.scrollBy({ left: (a.classList.contains('r') ? 1 : -1) * t.clientWidth * 0.8, behavior: 'smooth' });
