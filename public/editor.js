@@ -57,7 +57,7 @@ export function openEditor({ root, esc, api, getItem, type = 1, noun = 'film', m
           <div class="e-blist"></div>
           <div class="e-bpanel" hidden></div>
         </section>` : ''}
-        <section class="mv-pics" data-kind="poster"><header><h4>${music ? 'Cover' : 'Poster'}</h4><label class="pv-small" title="Hide pictures too small to look sharp"><input type="checkbox" class="pv-hide"${hideSmall ? ' checked' : ''}> Hide small <span class="pv-sn"></span></label><label class="btn ghost back mv-up">Upload your own…<input type="file" accept="image/*" hidden></label></header><div class="mv-picgrid ${music ? 'sq' : 'tall'}"><p class="e-note">Loading from Plex…</p></div></section>
+        <section class="mv-pics" data-kind="poster"><header><h4>${music ? 'Cover' : 'Poster'}</h4><button type="button" class="btn ghost back pv-find" title="Search Apple${music ? ' and the Cover Art Archive' : ''} for sharper pictures">Find better art</button><label class="pv-small" title="Hide pictures too small to look sharp"><input type="checkbox" class="pv-hide"${hideSmall ? ' checked' : ''}> Hide small <span class="pv-sn"></span></label><label class="btn ghost back mv-up">Upload your own…<input type="file" accept="image/*" hidden></label></header><div class="mv-picgrid ${music ? 'sq' : 'tall'}"><p class="e-note">Loading from Plex…</p></div></section>
         ${music ? '' : `<section class="mv-pics" data-kind="art"><header><h4>Banner</h4><label class="pv-small" title="Hide pictures too small to look sharp"><input type="checkbox" class="pv-hide"${hideSmall ? ' checked' : ''}> Hide small <span class="pv-sn"></span></label><label class="btn ghost back mv-up">Upload your own…<input type="file" accept="image/*" hidden></label></header><div class="mv-picgrid wide"><p class="e-note">Loading from Plex…</p></div></section>`}
       </div></div>`;
   root.appendChild(box);
@@ -107,33 +107,58 @@ export function openEditor({ root, esc, api, getItem, type = 1, noun = 'film', m
       grid.scrollTop = top;
     }
   }
+  // The picture choices for one kind: Plex's own, plus any found online with "Find better art".
+  function picSrc(kind, c) { return c.ext ? c.thumb : (kind === 'art' ? api.artUrl(c.thumb, 520) : api.posterUrl(c.thumb, 320)); }
+  function drawGrid(kind, grid, list) {
+    grid._list = list;
+    grid.innerHTML = list.length
+      ? list.map((c, i) => `<button type="button" class="mv-pic${c.selected ? ' on' : ''}${c.ext ? ' ext' : ''}" data-i="${i}" aria-pressed="${!!c.selected}"${c.ext ? ` title="${esc([c.source, c.label].filter(Boolean).join(' · '))}"` : ''}><img loading="lazy" alt="" src="${esc(picSrc(kind, c))}"><span class="pv-sz">…</span>${c.ext ? `<span class="pv-src">${esc(c.source)}</span>` : ''}</button>`).join('')
+      : `<p class="e-note">Plex has nothing else to offer for this ${noun}. Use “Upload your own”${kind === 'poster' ? ' or “Find better art”' : ''}.</p>`;
+    markPending(kind); renderPrev();
+    for (const c of list) c.size = c.size || knownSize(c.full || c.thumb);
+    paintSizes(kind);
+    let raf = 0;
+    for (const c of list) {
+      if (c.size || c.sizeFailed) continue;
+      measure(c.full || c.thumb, () => !open || grid._list !== list, (s) => {
+        if (s) c.size = s; else c.sizeFailed = true;
+        if (!raf) raf = requestAnimationFrame(() => { raf = 0; if (open && grid._list === list) paintSizes(kind); });
+      });
+    }
+  }
   async function fillPics(kind) {
     const grid = box.querySelector(`[data-kind="${kind}"] .mv-picgrid`);
     try {
       const list = await api.imageChoices(item.id, kind);
       if (!open) return;
-      grid._list = list;
       const sel = list.find((c) => c.selected); cur[kind] = sel ? sel.thumb : '';
-      grid.innerHTML = list.length
-        ? list.map((c, i) => `<button type="button" class="mv-pic${c.selected ? ' on' : ''}" data-i="${i}" aria-pressed="${c.selected}"><img loading="lazy" alt="" src="${esc(kind === 'art' ? api.artUrl(c.thumb, 520) : api.posterUrl(c.thumb, 320))}"><span class="pv-sz">…</span></button>`).join('')
-        : `<p class="e-note">Plex has nothing else to offer for this ${noun}. Use “Upload your own”.</p>`;
-      markPending(kind); renderPrev();
-      for (const c of list) c.size = knownSize(c.thumb);
-      paintSizes(kind);
-      let raf = 0;
-      for (const c of list) {
-        if (c.size) continue;
-        measure(c.thumb, () => !open || grid._list !== list, (s) => {
-          if (s) c.size = s; else c.sizeFailed = true;
-          if (!raf) raf = requestAnimationFrame(() => { raf = 0; if (open && grid._list === list) paintSizes(kind); });
-        });
-      }
+      drawGrid(kind, grid, list);
     } catch { if (open) grid.innerHTML = '<p class="e-note">Couldn’t get the list from Plex.</p>'; }
+  }
+  // "Find better art": searches artwork libraries online (Apple's iTunes store; for albums also the Cover Art Archive)
+  // and adds what it finds to the choices. Picking one and saving hands Plex the picture's address; Plex fetches it.
+  async function findArt(btn) {
+    const grid = box.querySelector('[data-kind="poster"] .mv-picgrid');
+    const t = nowItem();
+    const title = (q('.e-title') && q('.e-title').value.trim()) || t.title || item.title || '';
+    const kind = music ? 'album' : (type === 2 ? 'show' : 'movie');
+    btn.disabled = true; const was = btn.textContent; btn.textContent = 'Searching…';
+    try {
+      const found = await api.lookupArt(kind, title, item.artist || '', (q('.e-year') && q('.e-year').value.trim()) || t.year || item.year || '');
+      if (!open) return;
+      const list = (grid._list || []).filter((c) => !c.ext);
+      const have = new Set(list.map((c) => c.key));
+      const add = found.filter((r) => !have.has(r.url)).map((r) => ({ key: r.url, thumb: r.thumb, full: r.url, ext: true, source: r.source, label: r.label, selected: false }));
+      drawGrid('poster', grid, list.concat(add));
+      say(add.length ? `Found ${add.length} ${add.length === 1 ? 'picture' : 'pictures'} online. They’re mixed in with Plex’s, largest first; hover to see where each came from.` : 'Nothing found online for that title. Try correcting the title above, then search again.');
+    } catch (err) { say(err.message || 'Couldn’t search online.', true); }
+    if (open) { btn.disabled = false; btn.textContent = was; }
   }
   /* ----- picture preview: hover to look, click to choose, then Save pictures ----- */
   const cur = { poster: '', art: '' }, pend = { poster: null, art: null };
   let hov = null;
-  const prevUrl = (kind, t) => (kind === 'art' ? api.artUrl(t, 900) : api.posterUrl(t, 320));
+  const fromArtSite = (t) => /^https:\/\/[^/]*(mzstatic\.com|coverartarchive\.org|archive\.org)\//i.test(String(t || ''));   // found with "Find better art": shown straight from the site
+  const prevUrl = (kind, t) => (fromArtSite(t) ? t : kind === 'art' ? api.artUrl(t, 900) : api.posterUrl(t, 320));
   function renderPrev() {
     if (music) return;
     const pick = (kind) => {
@@ -178,19 +203,20 @@ export function openEditor({ root, esc, api, getItem, type = 1, noun = 'film', m
     const c = grid._list && grid._list[Number(pic.dataset.i)];
     if (!c) return;
     if (!music) {   // films and shows: choose it for the preview, saved later with "Save pictures"
-      pend[kind] = (c.thumb === cur[kind] || (pend[kind] && pend[kind].key === c.key)) ? null : { key: c.key, thumb: c.thumb };
+      pend[kind] = (c.thumb === cur[kind] || (pend[kind] && pend[kind].key === c.key)) ? null : { key: c.key, thumb: c.thumb, ext: !!c.ext };
       markPending(kind); hov = null; renderPrev();
       return;
     }
     if (pic.classList.contains('on')) return;
     grid.classList.add('busy');
     try {
-      await api.chooseImage(item.id, kind, c.key);
+      if (c.ext) await api.imageFromUrl(item.id, kind, c.key); else await api.chooseImage(item.id, kind, c.key);
       grid.querySelectorAll('.mv-pic').forEach((b) => { b.classList.toggle('on', b === pic); b.setAttribute('aria-pressed', String(b === pic)); });
       await after();
     } catch (err) { say(err.message || 'Couldn’t change the picture.', true); }
     grid.classList.remove('busy');
   });
+  q('.pv-find').addEventListener('click', (e) => findArt(e.currentTarget));
   box.querySelectorAll('.pv-hide').forEach((cb) => cb.addEventListener('change', () => {
     hideSmall = cb.checked;
     try { localStorage.setItem('player.hideSmallPics', hideSmall ? 'on' : 'off'); } catch { /* fine */ }
@@ -241,7 +267,7 @@ export function openEditor({ root, esc, api, getItem, type = 1, noun = 'film', m
       try {
         for (const k of ['poster', 'art']) {
           const p = pend[k]; if (!p) continue;
-          if (p.file) await api.uploadImage(item.id, k, p.file); else await api.chooseImage(item.id, k, p.key);
+          if (p.file) await api.uploadImage(item.id, k, p.file); else if (p.ext) await api.imageFromUrl(item.id, k, p.key); else await api.chooseImage(item.id, k, p.key);
           if (p.url) URL.revokeObjectURL(p.url);
           pend[k] = null;
         }

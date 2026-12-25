@@ -498,6 +498,8 @@ export class Api {
   }
   lookupSearch(title, artist) { return this.lookup('search', { title, artist }).then((b) => ({ list: b.list, note: b.note || '' })); }
   lookupDetail(mbid) { return this.lookup('detail', { mbid }); }
+  // Sharper pictures found online (Apple; for albums also the Cover Art Archive): [{ url, thumb, source, label }]
+  lookupArt(kind, title, artist, year) { return this.lookup('art', { kind, title, artist: artist || '', year: year || '' }).then((b) => b.list || []); }
   splitMovie(id) { return this.change('split', id, {}, { body: '{}', headers: { 'Content-Type': 'application/json' } }); }
   // Collections in a library, and removing a one-film collection
   async collections(libKey) {
@@ -520,6 +522,7 @@ export class Api {
   unmatch(id) { return this.change('unmatch', id, {}, { body: '{}', headers: { 'Content-Type': 'application/json' } }); }
   markWatched(id) { return this.change('watched', id, {}, { body: '{}', headers: { 'Content-Type': 'application/json' } }); }
   saveDetails(id, section, fields, type = 1) { return this.change('details', id, { section, type }, { body: JSON.stringify(fields), headers: { 'Content-Type': 'application/json' } }); }
+  imageFromUrl(id, kind, url) { return this.change('fromurl', id, { kind }, { body: JSON.stringify({ url }), headers: { 'Content-Type': 'application/json' } }); }
   chooseImage(id, kind, key) { return this.change('choose', id, { kind }, { body: JSON.stringify({ url: key }), headers: { 'Content-Type': 'application/json' } }); }
   uploadImage(id, kind, file) { return this.change('upload', id, { kind }, { body: file, headers: { 'Content-Type': file.type || 'image/jpeg' } }); }
 

@@ -353,6 +353,22 @@ function plexEditRoute(req, res) {
     }
     let b;
     try { b = JSON.parse(raw.toString('utf8') || '{}'); } catch { return json(res, 400, { ok: false, error: 'Bad request' }); }
+    if (action === 'fromurl') {
+      // a picture found online ("Find better art"): the helper fetches it and uploads it, the same as "Upload your own"
+      if (!['poster', 'art'].includes(kind) || typeof b.url !== 'string') return json(res, 400, { ok: false, error: 'Bad request' });
+      let src;
+      try { src = new URL(b.url); } catch { return json(res, 400, { ok: false, error: 'Bad picture address' }); }
+      if (src.protocol !== 'https:' || !/(^|\.)(mzstatic\.com|coverartarchive\.org|archive\.org)$/i.test(src.hostname)) return json(res, 400, { ok: false, error: 'Pictures can only come from the art sites Player searches' });
+      return (async () => {
+        const r = await fetch(src, { headers: { 'User-Agent': 'Player/1.0 (personal Plex front end)' }, redirect: 'follow', signal: AbortSignal.timeout(60000) });
+        const type = String(r.headers.get('content-type') || '').split(';')[0];
+        if (!r.ok) throw new Error(`The art site answered ${r.status}`);
+        if (!/^image\//.test(type)) throw new Error('That address did not give a picture');
+        const buf = Buffer.from(await r.arrayBuffer());
+        if (!buf.length || buf.length > 40 * 1024 * 1024) throw new Error('That picture is too big');
+        return plexChange('POST', `/library/metadata/${id}/${kind}s`, {}, buf, type);
+      })().then(done, fail);
+    }
     if (action === 'choose') {
       if (!['poster', 'art'].includes(kind) || typeof b.url !== 'string' || !b.url) return json(res, 400, { ok: false, error: 'Bad request' });
       return plexChange('PUT', `/library/metadata/${id}/${kind}`, { url: b.url }).then(done, fail);

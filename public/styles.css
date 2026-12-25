@@ -1223,3 +1223,7 @@ body:is([data-view="home"],[data-view="movies"],[data-view="tv"]) .topbar .topri
 .pv-small input{accent-color:var(--accent)}
 .pv-sn{opacity:.7}
 .mv-cropnote{font-size:.82rem;max-width:34rem;margin:.35rem 0 0}
+/* "Find better art": the search button, and a small label on pictures found online */
+.mv-pics header .pv-find{margin:0 0 0 auto;align-self:center;padding:.3rem .8rem;font-size:.78rem}
+.mv-pics header .pv-find + .pv-small{margin-left:.6rem}
+.pv-src{position:absolute;right:5px;top:5px;padding:1px 6px;border-radius:6px;background:rgba(232,51,124,.9);color:#fff;font-size:10px;font-weight:600;pointer-events:none;max-width:calc(100% - 10px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}

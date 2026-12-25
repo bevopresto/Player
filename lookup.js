@@ -7,6 +7,8 @@ const MB = process.env.MB_URL || 'https://musicbrainz.org';
 const WIKI = process.env.WIKI_URL || 'https://en.wikipedia.org';
 const WIKIDATA = process.env.WIKIDATA_URL || 'https://www.wikidata.org';
 const UA = 'Player/1.0 (personal Plex front end)';
+const ITUNES = process.env.ITUNES_URL || 'https://itunes.apple.com';
+const CAA = process.env.CAA_URL || 'https://coverartarchive.org';
 
 // MusicBrainz asks for no more than about one request a second
 let gate = Promise.resolve();
@@ -112,11 +114,66 @@ async function detail(mbid) {
   };
 }
 
+/* ---------- better art: searches artwork libraries for an album cover or a film/show poster ---------- */
+// Each result: { url (the full-size picture), thumb (a small copy to show), source, label }.
+// Sources that need no sign-up: Apple's iTunes store (albums, films, TV) and the Cover Art Archive (albums).
+const loose = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/&/g, 'and').replace(/[^a-z0-9]+/g, ' ').trim();
+function close(a, b) {   // do two titles name the same thing? (ignores case, punctuation, "the", bracketed extras)
+  const x = loose(trimTitle(a)).replace(/^the /, ''), y = loose(trimTitle(b)).replace(/^the /, '');
+  return !!x && !!y && (x === y || x.startsWith(y + ' ') || y.startsWith(x + ' '));
+}
+const big = (u, n) => String(u || '').replace(/\/\d+x\d+(bb|cc)?(-\d+)?\.(jpg|png|webp)$/i, `/${n}x${n}bb.jpg`);
+
+async function itunes(kind, title, artist, year) {
+  const media = kind === 'album' ? 'music' : kind === 'movie' ? 'movie' : 'tvShow';
+  const entity = kind === 'album' ? 'album' : kind === 'movie' ? 'movie' : 'tvSeason';
+  const term = kind === 'album' && artist && !/^various artists$/i.test(artist) ? `${artist} ${trimTitle(title) || title}` : (trimTitle(title) || title);
+  const j = await getJson(`${ITUNES}/search?term=${encodeURIComponent(term)}&media=${media}&entity=${entity}&limit=25&country=au`);
+  const out = [];
+  for (const r of (j && j.results) || []) {
+    const name = kind === 'album' ? r.collectionName : kind === 'movie' ? r.trackName : String(r.collectionName || '').replace(/,?\s*(season|series)\s*\d+.*$/i, '');
+    if (!name || !r.artworkUrl100 || !close(name, title)) continue;
+    const y = Number(String(r.releaseDate || '').slice(0, 4)) || 0;
+    if (kind === 'movie' && year && y && Math.abs(y - Number(year)) > 1) continue;
+    out.push({
+      url: big(r.artworkUrl100, 3000), thumb: big(r.artworkUrl100, 600), source: 'Apple',
+      label: [kind === 'album' ? r.artistName : '', r.collectionName && kind !== 'album' ? r.collectionName : (kind === 'movie' ? r.trackName : ''), y || ''].filter(Boolean).join(' · '),
+    });
+  }
+  return out.slice(0, 8);
+}
+async function coverArtArchive(title, artist) {
+  let groups = [];
+  try { groups = await ask(title, artist); } catch { groups = []; }
+  if (!groups.length && trimTitle(title) !== title) { try { groups = await ask(trimTitle(title), artist); } catch { /* fine */ } }
+  const out = [];
+  for (const g of groups.filter((x) => x.score >= 85).slice(0, 3)) {
+    let j = null;
+    try { j = await getJson(`${CAA}/release-group/${g.mbid}`); } catch { j = null; }
+    for (const im of ((j && j.images) || []).filter((i) => i.front || (i.types || []).includes('Front')).slice(0, 2)) {
+      const full = String(im.image || '').replace(/^http:/, 'https:');
+      const th = (im.thumbnails && (im.thumbnails['500'] || im.thumbnails.large || im.thumbnails['250'])) || full;
+      if (full) out.push({ url: full, thumb: String(th).replace(/^http:/, 'https:'), source: 'Cover Art Archive', label: [g.artist, g.year].filter(Boolean).join(' · ') });
+    }
+  }
+  return out;
+}
+async function findArt(kind, title, artist, year) {
+  if (!['album', 'movie', 'show'].includes(kind)) throw new Error('Unknown kind of picture.');
+  if (!String(title || '').trim()) throw new Error('Needs a title to search for.');
+  const jobs = [itunes(kind, title, artist, year).catch(() => [])];
+  if (kind === 'album') jobs.push(coverArtArchive(title, artist).catch(() => []));
+  const all = (await Promise.all(jobs)).flat();
+  const seen = new Set();
+  return all.filter((r) => (seen.has(r.url) ? false : seen.add(r.url)));
+}
+
 function route(req, res, json) {
   const u = new URL(req.url, 'http://localhost');
   if (req.method !== 'GET' || req.headers['x-player'] !== '1') return json(res, 403, { ok: false, error: 'Not allowed' });
   const fail = (e) => json(res, 502, { ok: false, error: e.message || 'Lookup failed' });
   if (u.pathname === '/lookup/search') return search(u.searchParams.get('title') || '', u.searchParams.get('artist') || '').then((r) => json(res, 200, { ok: true, list: r.list, note: r.note }), fail);
+  if (u.pathname === '/lookup/art') return findArt(u.searchParams.get('kind') || '', u.searchParams.get('title') || '', u.searchParams.get('artist') || '', u.searchParams.get('year') || '').then((list) => json(res, 200, { ok: true, list }), fail);
   if (u.pathname === '/lookup/detail') return detail(u.searchParams.get('mbid') || '').then((d) => json(res, 200, { ok: true, ...d }), fail);
   json(res, 404, { ok: false, error: 'Not found' });
 }
