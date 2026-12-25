@@ -9,6 +9,9 @@ const WIKIDATA = process.env.WIKIDATA_URL || 'https://www.wikidata.org';
 const UA = 'Player/1.0 (personal Plex front end)';
 const ITUNES = process.env.ITUNES_URL || 'https://itunes.apple.com';
 const CAA = process.env.CAA_URL || 'https://coverartarchive.org';
+const TMDB = process.env.TMDB_URL || 'https://api.themoviedb.org';
+const TMDB_IMG = 'https://image.tmdb.org/t/p';
+const FANART = process.env.FANART_URL || 'https://webservice.fanart.tv';
 
 // MusicBrainz asks for no more than about one request a second
 let gate = Promise.resolve();
@@ -165,15 +168,73 @@ async function coverArtArchive(title, artist) {
   }
   return out;
 }
-async function findArt(kind, title, artist, year) {
+// TMDB (needs your free key): every poster and backdrop for the film or show, with their sizes.
+async function tmdb(kind, pic, title, year, ids, key) {
+  const k = encodeURIComponent(key), type = kind === 'movie' ? 'movie' : 'tv';
+  let id = ids.tmdb || '';
+  if (!id && ids.imdb) {
+    const f = await getJson(`${TMDB}/3/find/${encodeURIComponent(ids.imdb)}?api_key=${k}&external_source=imdb_id`);
+    const hit = ((f && (kind === 'movie' ? f.movie_results : f.tv_results)) || [])[0];
+    if (hit) id = String(hit.id);
+  }
+  if (!id && ids.tvdb && kind === 'show') {
+    const f = await getJson(`${TMDB}/3/find/${encodeURIComponent(ids.tvdb)}?api_key=${k}&external_source=tvdb_id`);
+    const hit = ((f && f.tv_results) || [])[0];
+    if (hit) id = String(hit.id);
+  }
+  if (!id) {   // no id from Plex: search by title (and year)
+    const yp = year ? (kind === 'movie' ? `&year=${encodeURIComponent(year)}` : `&first_air_date_year=${encodeURIComponent(year)}`) : '';
+    let s = await getJson(`${TMDB}/3/search/${type}?api_key=${k}&query=${encodeURIComponent(trimTitle(title) || title)}${yp}`);
+    if (!(s && s.results && s.results.length) && yp) s = await getJson(`${TMDB}/3/search/${type}?api_key=${k}&query=${encodeURIComponent(trimTitle(title) || title)}`);
+    const hit = ((s && s.results) || []).find((r) => close(r.title || r.name, title)) || ((s && s.results) || [])[0];
+    if (hit) id = String(hit.id);
+  }
+  if (!id) return [];
+  const j = await getJson(`${TMDB}/3/${type}/${id}/images?api_key=${k}&include_image_language=en,null`);
+  const list = ((j && (pic === 'art' ? j.backdrops : j.posters)) || []);
+  return list.map((im) => ({
+    url: `${TMDB_IMG}/original${im.file_path}`, thumb: `${TMDB_IMG}/${pic === 'art' ? 'w780' : 'w342'}${im.file_path}`,
+    w: im.width || 0, h: im.height || 0, source: 'TMDB',
+    label: [im.iso_639_1 ? im.iso_639_1.toUpperCase() : 'No text', im.vote_count ? `${im.vote_count} votes` : ''].filter(Boolean).join(' · '),
+  })).slice(0, 40);
+}
+// fanart.tv (needs your free key): hand-picked HD posters and backgrounds, found by the film's TMDB/IMDb id or the show's TVDB id.
+async function fanart(kind, pic, ids, key) {
+  const k = encodeURIComponent(key);
+  let j = null;
+  if (kind === 'movie' && (ids.tmdb || ids.imdb)) j = await getJson(`${FANART}/v3/movies/${encodeURIComponent(ids.tmdb || ids.imdb)}?api_key=${k}`);
+  else if (kind === 'show' && ids.tvdb) j = await getJson(`${FANART}/v3/tv/${encodeURIComponent(ids.tvdb)}?api_key=${k}`);
+  else return [];
+  const groups = kind === 'movie' ? (pic === 'art' ? ['moviebackground'] : ['movieposter']) : (pic === 'art' ? ['showbackground'] : ['tvposter']);
+  const out = [];
+  for (const g of groups) for (const im of ((j && j[g]) || [])) {
+    const url = String(im.url || '').replace(/^http:/, 'https:');
+    if (!url) continue;
+    out.push({ url, thumb: url.replace('/fanart/', '/preview/'), w: pic === 'art' ? 1920 : 1000, h: pic === 'art' ? 1080 : 1426, source: 'fanart.tv',
+      label: [im.lang && im.lang !== '00' ? im.lang.toUpperCase() : 'No text', im.likes ? `${im.likes} likes` : ''].filter(Boolean).join(' · ') });
+  }
+  return out.slice(0, 30);
+}
+
+async function findArt(kind, title, artist, year, opts = {}) {
   if (!['album', 'movie', 'show'].includes(kind)) throw new Error('Unknown kind of picture.');
   if (!String(title || '').trim()) throw new Error('Needs a title to search for.');
+  const pic = opts.pic === 'art' ? 'art' : 'poster', ids = opts.ids || {}, keys = opts.keys || {};
   // each source reports what went wrong instead of failing quietly, so the page can say why nothing turned up
   const notes = [];
   const tryIt = (name, p) => p.then((l) => { if (!l.length) notes.push(`${name}: nothing matching "${title}"`); return l; },
     (e) => { notes.push(`${name}: ${e.message || 'failed'}`); return []; });
-  const jobs = [tryIt('Apple', itunes(kind, title, artist, year))];
-  if (kind === 'album') jobs.push(tryIt('Cover Art Archive', coverArtArchive(title, artist)));
+  const jobs = [];
+  if (kind === 'album') {
+    jobs.push(tryIt('Apple', itunes(kind, title, artist, year)));
+    jobs.push(tryIt('Cover Art Archive', coverArtArchive(title, artist)));
+  } else {
+    // Apple's film search stopped answering in late 2026, so films and shows use TMDB and fanart.tv (free keys)
+    if (keys.tmdb) jobs.push(tryIt('TMDB', tmdb(kind, pic, title, year, ids, keys.tmdb)));
+    else notes.push('TMDB: add your free TMDB key under “Art sources”');
+    if (keys.fanart) jobs.push(tryIt('fanart.tv', fanart(kind, pic, ids, keys.fanart)));
+    else notes.push('fanart.tv: add a key under “Art sources” for more');
+  }
   const all = (await Promise.all(jobs)).flat();
   const seen = new Set();
   return { list: all.filter((r) => (seen.has(r.url) ? false : seen.add(r.url))), notes };
@@ -184,8 +245,7 @@ function route(req, res, json) {
   if (req.method !== 'GET' || req.headers['x-player'] !== '1') return json(res, 403, { ok: false, error: 'Not allowed' });
   const fail = (e) => json(res, 502, { ok: false, error: e.message || 'Lookup failed' });
   if (u.pathname === '/lookup/search') return search(u.searchParams.get('title') || '', u.searchParams.get('artist') || '').then((r) => json(res, 200, { ok: true, list: r.list, note: r.note }), fail);
-  if (u.pathname === '/lookup/art') return findArt(u.searchParams.get('kind') || '', u.searchParams.get('title') || '', u.searchParams.get('artist') || '', u.searchParams.get('year') || '').then((r) => json(res, 200, { ok: true, list: r.list, notes: r.notes }), fail);
   if (u.pathname === '/lookup/detail') return detail(u.searchParams.get('mbid') || '').then((d) => json(res, 200, { ok: true, ...d }), fail);
   json(res, 404, { ok: false, error: 'Not found' });
 }
-module.exports = { route };
+module.exports = { findArt, route };

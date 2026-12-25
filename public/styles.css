@@ -1246,3 +1246,11 @@ body:is([data-view="home"],[data-view="movies"],[data-view="tv"]) .topbar .topri
 .sp-head img{width:64px;height:64px;border-radius:50%;object-fit:cover;object-position:center 20%}
 .sp-head h3{margin:0;font-size:1.2rem}
 .sp-head .s-note{margin:.15rem 0 0}
+/* "Art sources": where your TMDB and fanart.tv keys go */
+.pv-keysbtn{align-self:center;margin-left:.5rem;background:none;border:0;padding:.2rem .3rem;color:var(--ink-2);font:inherit;font-size:.78rem;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.pv-keysbtn:hover{color:var(--ink)}
+.pv-keys{display:grid;gap:.6rem;margin:0 0 1rem;padding:.9rem 1rem;border-radius:12px;background:rgba(var(--ink-rgb),.05);border:1px solid rgba(var(--ink-rgb),.1)}
+.pv-keys[hidden]{display:none}
+.pv-keys .e-note{margin:0}
+.pv-keysbar{display:flex;align-items:center;justify-content:space-between;gap:1rem}
+.pv-keysstate{font-size:.82rem;color:var(--ink-2)}

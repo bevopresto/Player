@@ -522,7 +522,15 @@ export class Api {
   lookupSearch(title, artist) { return this.lookup('search', { title, artist }).then((b) => ({ list: b.list, note: b.note || '' })); }
   lookupDetail(mbid) { return this.lookup('detail', { mbid }); }
   // Sharper pictures found online (Apple; for albums also the Cover Art Archive): [{ url, thumb, source, label }]
-  lookupArt(kind, title, artist, year) { return this.lookup('art', { kind, title, artist: artist || '', year: year || '' }).then((b) => ({ list: b.list || [], notes: b.notes || [] })); }
+  lookupArt(kind, title, artist, year, pic, plexId) { return this.lookup('art', { kind, title, artist: artist || '', year: year || '', pic: pic || 'poster', plex: plexId || '' }).then((b) => ({ list: b.list || [], notes: b.notes || [] })); }
+  // Your TMDB / fanart.tv keys, kept in the helper's settings on this computer. Reading only says whether each is set.
+  async artKeys() { const r = await fetch('/local/artkeys', { headers: { 'X-Player': '1' } }); return r.json(); }
+  async saveArtKeys(keys) {
+    const r = await fetch('/local/artkeys', { method: 'POST', headers: { 'X-Player': '1', 'Content-Type': 'application/json' }, body: JSON.stringify(keys) });
+    const b = await r.json().catch(() => null);
+    if (!r.ok || !b || !b.ok) throw new Error((b && b.error) || 'Couldn’t save the keys');
+    return b;
+  }
   splitMovie(id) { return this.change('split', id, {}, { body: '{}', headers: { 'Content-Type': 'application/json' } }); }
   // Collections in a library, and removing a one-film collection
   async collections(libKey) {

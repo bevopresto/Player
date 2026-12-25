@@ -327,6 +327,48 @@ function tmmFields(x) {
   if (setName) f.collection = [setName];
   return f;
 }
+/* ---------- "Find better art": your art-site keys, and the search itself ---------- */
+// The keys live in config.json on this computer only (never in the app's code), as artKeys: { tmdb, fanart }.
+function artKeys() { const k = config.artKeys || {}; return { tmdb: String(k.tmdb || '').trim(), fanart: String(k.fanart || '').trim() }; }
+function artKeysRoute(req, res) {
+  if (req.headers['x-player'] !== '1') return json(res, 403, { ok: false, error: 'Not allowed' });
+  const have = () => { const k = artKeys(); return { ok: true, tmdb: !!k.tmdb, fanart: !!k.fanart }; };
+  if (req.method === 'GET') return json(res, 200, have());
+  if (req.method !== 'POST') return json(res, 405, { ok: false, error: 'POST only' });
+  return readJson(req, res, (b) => {
+    const k = { ...(config.artKeys || {}) };
+    for (const name of ['tmdb', 'fanart']) {
+      if (typeof b[name] !== 'string') continue;
+      const v = b[name].trim();
+      if (v && !/^[A-Za-z0-9._-]{8,400}$/.test(v)) return json(res, 400, { ok: false, error: `That ${name === 'tmdb' ? 'TMDB' : 'fanart.tv'} key doesn’t look right` });
+      if (v) k[name] = v; else delete k[name];
+    }
+    config.artKeys = k;
+    const file = path.join(DATA, 'config.json');
+    let raw = {};
+    try { raw = JSON.parse(fs.readFileSync(file, 'utf8')); } catch { raw = {}; }
+    raw.artKeys = k;
+    try { fs.writeFileSync(file, JSON.stringify(raw, null, 2) + '\n'); } catch (e) { return json(res, 500, { ok: false, error: e.message }); }
+    json(res, 200, have());
+  });
+}
+async function artRoute(req, res) {
+  if (req.headers['x-player'] !== '1') return json(res, 403, { ok: false, error: 'Not allowed' });
+  const u = new URL(req.url, 'http://localhost'), p = (n) => u.searchParams.get(n) || '';
+  const ids = {};
+  // the film's or show's own ids from Plex (tmdb://…, imdb://…, tvdb://…), so the right one is found without guessing
+  if (/^\d+$/.test(p('plex')) && plexAuth.token) {
+    try {
+      const m = (((await plexGetJson(`/library/metadata/${p('plex')}?includeGuids=1`)).MediaContainer || {}).Metadata || [])[0] || {};
+      for (const g of m.Guid || []) { const mm = /^(tmdb|imdb|tvdb):\/\/(.+)$/.exec(String(g.id || '')); if (mm) ids[mm[1]] = mm[2]; }
+    } catch { /* search by title instead */ }
+  }
+  try {
+    const r = await lookup.findArt(p('kind'), p('title'), p('artist'), p('year'), { pic: p('pic'), ids, keys: artKeys() });
+    json(res, 200, { ok: true, list: r.list, notes: r.notes });
+  } catch (e) { json(res, 400, { ok: false, error: e.message }); }
+}
+
 let plexMachine = '';
 function plexEditRoute(req, res) {
   if (req.method !== 'POST' || req.headers['x-player'] !== '1') return json(res, 403, { ok: false, error: 'Not allowed' });
@@ -358,7 +400,7 @@ function plexEditRoute(req, res) {
       if (!['poster', 'art'].includes(kind) || typeof b.url !== 'string') return json(res, 400, { ok: false, error: 'Bad request' });
       let src;
       try { src = new URL(b.url); } catch { return json(res, 400, { ok: false, error: 'Bad picture address' }); }
-      if (src.protocol !== 'https:' || !/(^|\.)(mzstatic\.com|coverartarchive\.org|archive\.org)$/i.test(src.hostname)) return json(res, 400, { ok: false, error: 'Pictures can only come from the art sites Player searches' });
+      if (src.protocol !== 'https:' || !/(^|\.)(mzstatic\.com|coverartarchive\.org|archive\.org|tmdb\.org|fanart\.tv)$/i.test(src.hostname)) return json(res, 400, { ok: false, error: 'Pictures can only come from the art sites Player searches' });
       return (async () => {
         const r = await fetch(src, { headers: { 'User-Agent': 'Player/1.0 (personal Plex front end)' }, redirect: 'follow', signal: AbortSignal.timeout(60000) });
         const type = String(r.headers.get('content-type') || '').split(';')[0];
@@ -880,6 +922,8 @@ const server = http.createServer((req, res) => {
     if (req.url.startsWith('/plex-trace')) return readJson(req, res, (b) => { plexTrace('app: ' + String((b && b.message) || '')); json(res, 200, { ok: true }); });
     if (req.url.startsWith('/plex-auth/')) return plexAuthRoute(req, res);
     if (req.url.startsWith('/plex-edit/')) return plexEditRoute(req, res);
+    if (req.url.startsWith('/lookup/art')) return artRoute(req, res);
+    if (req.url.startsWith('/local/artkeys')) return artKeysRoute(req, res);
     if (req.url.startsWith('/lookup/')) return lookup.route(req, res, json);
     if (req.url.startsWith('/plex/')) return plexProxy(req, res);
     if (req.url.startsWith('/engine/')) return engineRoute(req, res);

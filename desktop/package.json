@@ -1,7 +1,7 @@
 {
   "name": "player",
   "productName": "Player",
-  "version": "0.2.3",
+  "version": "0.2.4",
   "description": "Player: an all-in-one front end for Plex (films, TV and music).",
   "author": "Bev",
   "main": "main.js",
