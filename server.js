@@ -369,6 +369,34 @@ async function artRoute(req, res) {
   } catch (e) { json(res, 400, { ok: false, error: e.message }); }
 }
 
+// Film facts from TMDB (box office, budget, Australian classification), kept for two weeks in film-facts.json.
+let factsCache = null;
+const FACTS_FILE = () => path.join(DATA, 'film-facts.json');
+async function factsRoute(req, res) {
+  if (req.headers['x-player'] !== '1') return json(res, 403, { ok: false, error: 'Not allowed' });
+  const u = new URL(req.url, 'http://localhost'), p = (n) => u.searchParams.get(n) || '';
+  const key = artKeys().tmdb, pid = p('plex');
+  if (!key) return json(res, 200, { ok: true, facts: null, needKey: true });
+  if (!factsCache) { try { factsCache = JSON.parse(fs.readFileSync(FACTS_FILE(), 'utf8')) || {}; } catch { factsCache = {}; } }
+  const hit = /^\d+$/.test(pid) && factsCache[pid];
+  if (hit && Date.now() - hit.at < (hit.facts ? 14 : 3) * 86400000) return json(res, 200, { ok: true, facts: hit.facts });
+  const ids = {};
+  if (/^\d+$/.test(pid) && plexAuth.token) {
+    try {
+      const m = (((await plexGetJson(`/library/metadata/${pid}?includeGuids=1`)).MediaContainer || {}).Metadata || [])[0] || {};
+      for (const g of m.Guid || []) { const mm = /^(tmdb|imdb|tvdb):\/\/(.+)$/.exec(String(g.id || '')); if (mm) ids[mm[1]] = mm[2]; }
+    } catch { /* search by title instead */ }
+  }
+  try {
+    const facts = await lookup.filmFacts(p('title'), p('year'), ids, key);
+    if (/^\d+$/.test(pid)) {
+      factsCache[pid] = { at: Date.now(), facts };
+      try { fs.writeFileSync(FACTS_FILE(), JSON.stringify(factsCache)); } catch { /* fine: asks again next time */ }
+    }
+    json(res, 200, { ok: true, facts });
+  } catch (e) { json(res, 200, { ok: false, error: e.message }); }
+}
+
 let plexMachine = '';
 function plexEditRoute(req, res) {
   if (req.method !== 'POST' || req.headers['x-player'] !== '1') return json(res, 403, { ok: false, error: 'Not allowed' });
@@ -923,6 +951,7 @@ const server = http.createServer((req, res) => {
     if (req.url.startsWith('/plex-auth/')) return plexAuthRoute(req, res);
     if (req.url.startsWith('/plex-edit/')) return plexEditRoute(req, res);
     if (req.url.startsWith('/lookup/art')) return artRoute(req, res);
+    if (req.url.startsWith('/lookup/facts')) return factsRoute(req, res);
     if (req.url.startsWith('/local/artkeys')) return artKeysRoute(req, res);
     if (req.url.startsWith('/lookup/')) return lookup.route(req, res, json);
     if (req.url.startsWith('/plex/')) return plexProxy(req, res);

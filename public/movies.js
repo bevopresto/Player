@@ -553,7 +553,7 @@ export function initMovies({ root, esc, getApi, onBeforePlay, onEdited, onPerson
     try {
       const full = await getApi().movie(id);
       if (full && full.versions.length) { f.versions = full.versions; f.summary = full.summary; f.resumeAt = full.resumeAt; f.watched = full.watched; }
-      if (full) { if (full.art) f.art = full.art; if (full.thumb) f.thumb = full.thumb; if (full.libKey && !f.libKey) f.libKey = full.libKey; f.cast = full.cast || []; }
+      if (full) { if (full.art) f.art = full.art; if (full.thumb) f.thumb = full.thumb; if (full.libKey && !f.libKey) f.libKey = full.libKey; f.cast = full.cast || []; for (const k of ['directors', 'genres', 'studio', 'released', 'scores', 'duration', 'edition']) if (full[k] != null) f[k] = full[k]; if (full.rating) f.rating = full.rating; }
     } catch { /* the list's data will do */ }
     f.full = true;
     if (f.versions[0]) { pickAid = defaultAudio(f.versions[0]); pickSid = defaultSub(f.versions[0]); }
@@ -621,6 +621,49 @@ export function initMovies({ root, esc, getApi, onBeforePlay, onEdited, onPerson
     });
   }
 
+  // ---- film page details: classification, review scores and facts ----
+  const money = (n) => (n >= 1e9 ? `$${(n / 1e9).toFixed(2).replace(/0$/, '')} billion` : n >= 1e6 ? `$${Math.round(n / 1e6)} million` : `$${Math.round(n).toLocaleString('en-AU')}`);
+  const longDate = (s) => { const d = new Date(s + 'T00:00:00'); return isNaN(d) ? '' : d.toLocaleDateString('en-AU', { day: 'numeric', month: 'long', year: 'numeric' }); };
+  const certText = (c) => String(c || '').replace(/^[a-z]{2}\//i, '').trim();
+  function certHtml(c) { const t = certText(c); return t ? `<b class="mv-cert" title="Classification">${esc(t)}</b>` : ''; }
+  const SCORE = {
+    imdb: () => '<i class="sc-imdb">IMDb</i>',
+    critics: (bad) => bad ? '<svg class="sc-ic" viewBox="0 0 20 20" aria-hidden="true"><path fill="#7cb342" d="M10 2l1.6 3.6 3.9-.8-1.9 3.4 3.4 1.9-3.6 1.4 1 3.8-3.5-1.8L8 17l-.6-3.9L3.5 13l2.6-2.9L3 7.6l3.9-.2L7.5 3.6z"/></svg>'
+      : '<svg class="sc-ic" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="11.5" r="7" fill="#fa320a"/><path fill="#00912d" d="M7 3.5c1.2.6 2.2.6 3 0 .8.6 1.8.6 3 0-.4 1.4-1.6 2.2-3 2.2S7.4 4.9 7 3.5z"/></svg>',
+    audience: (bad) => bad ? '<svg class="sc-ic" viewBox="0 0 20 20" aria-hidden="true"><path fill="#7cb342" d="M3 13l10-6 2 3.5-10 6z"/><circle cx="16" cy="6" r="2" fill="#f5e6b8"/><circle cx="17.5" cy="9" r="1.6" fill="#f5e6b8"/></svg>'
+      : '<svg class="sc-ic" viewBox="0 0 20 20" aria-hidden="true"><path fill="#fa320a" d="M5 8h10l-1.4 10H6.4z"/><path fill="#fff" d="M7.6 8h1.4l.3 10H8.1zM11 8h1.4l-.5 10h-1.2z"/><circle cx="7" cy="6.5" r="2.2" fill="#f5e6b8"/><circle cx="10" cy="5.2" r="2.4" fill="#f5e6b8"/><circle cx="13" cy="6.5" r="2.2" fill="#f5e6b8"/></svg>',
+    tmdb: () => '<i class="sc-tmdb">TMDB</i>',
+  };
+  const SCORE_NAME = { imdb: 'IMDb rating', critics: 'Rotten Tomatoes critics', audience: 'Rotten Tomatoes audience', tmdb: 'TMDB users' };
+  function scoresHtml(list) {
+    if (!list || !list.length) return '';
+    return `<p class="mv-scores">${list.map((s) => `<span title="${SCORE_NAME[s.k]}">${SCORE[s.k](s.bad)}${esc(s.text)}</span>`).join('')}</p>`;
+  }
+  function factsHtml(f, x) {
+    const rows = [];
+    if (x && x.revenue) rows.push(['Box office', money(x.revenue), 'Worldwide, in US dollars (from TMDB)']);
+    if (x && x.budget) rows.push(['Budget', money(x.budget), 'In US dollars (from TMDB)']);
+    const rel = (x && x.releasedAU) || f.released || (x && x.released);
+    if (rel && longDate(rel)) rows.push([x && x.releasedAU ? 'Released in Australia' : 'Released', longDate(rel), '']);
+    const studio = f.studio || (x && x.studios && x.studios[0]);
+    if (studio) rows.push(['Studio', studio, '']);
+    return rows.map(([k, val, tip]) => `<div${tip ? ` title="${esc(tip)}"` : ''}><dt>${esc(k)}</dt><dd>${esc(val)}</dd></div>`).join('');
+  }
+  // TMDB facts arrive a moment after the page: fill in the facts panel and swap in the Australian classification
+  async function loadFacts(f) {
+    const api = getApi(); if (!api.filmFacts) return;
+    if (f.facts) return;   // already filled in when the page was drawn
+    let x = null;
+    try { x = await api.filmFacts(f.id, f.title, f.year); } catch { return; }
+    if (!x || current !== f) return;
+    f.facts = x;
+    const dl = detail.querySelector(".mv-factlist"); if (dl) dl.innerHTML = factsHtml(f, x);
+    if (x.certAU) {
+      const meta = detail.querySelector('.mv-meta'), old = meta && meta.querySelector('.mv-cert');
+      if (meta) { if (old) old.remove(); meta.insertAdjacentHTML('afterbegin', certHtml(x.certAU)); meta.querySelector('.mv-cert').title = 'Australian classification'; }
+    }
+  }
+
   function renderDetail() {
     const f = current;
     const v = f.versions[version];
@@ -642,31 +685,47 @@ export function initMovies({ root, esc, getApi, onBeforePlay, onEdited, onPerson
           ${canResume ? `<label class="mv-pick">Start <select class="mv-from"><option value="resume"${pickFrom === 'resume' ? ' selected' : ''}>Resume at ${hms(f.resumeAt)}</option><option value="start"${pickFrom === 'start' ? ' selected' : ''}>From the beginning</option></select></label>` : ''}`;
     const picker = f.versions.length > 1
       ? `<label class="mv-pick mv-file">File <select>${f.versions.map((x, i) => `<option value="${i}"${i === version ? ' selected' : ''}>${esc(`${x.height >= 2000 ? '4K' : x.height + 'p'} · ${(x.bitrate / 1000).toFixed(0)} Mbps · ${gb(x.size)}`)}</option>`).join('')}</select></label>` : '';
+    const hm = f.duration ? `${Math.floor(f.duration / 3600)} hr ${Math.round((f.duration % 3600) / 60)} min` : '';
+    const meta = [f.year || '', f.edition ? esc(f.edition) : '', hm, (f.genres || []).slice(0, 3).map(esc).join(' · ')].filter(Boolean);
+    const showFile = (() => { try { return localStorage.getItem('player.fileDetails') === 'open'; } catch { return false; } })();
     detail.innerHTML = `
       ${heroHtml(f)}${topHtml()}
-      <div class="mv-cols">
-        ${poster}
+      <div class="mv-cols mv-film">
+        <div class="mv-side">${poster}<dl class="mv-factlist">${factsHtml(f, f.facts || null)}</dl></div>
         <div class="mv-info">
           <h2>${esc(f.title)}</h2>
-          <p class="mv-dim">${f.year || ''}${f.edition ? ` · ${esc(f.edition)}` : ''}${f.duration ? ` · ${Math.floor(f.duration / 3600)} hr ${Math.round((f.duration % 3600) / 60)} min` : ''}</p>
-          <div class="mv-icons">${pictureBadges(v)}${soundBadges(v)}</div>
-          <p class="mv-fine">${esc(fine)}</p>
-          ${v.file ? `<p class="mv-path">${esc(v.file)} ${revealBtn(esc(f.id), f.versions.indexOf(v), v.file)}</p>` : ''}
-          ${picker}
-          ${tracks}
-          ${soundHtml()}
-          ${cropHtml()}
+          ${(f.directors || []).length ? `<p class="mv-by">Directed by ${f.directors.slice(0, 2).map(esc).join(' and ')}</p>` : ''}
+          <p class="mv-meta">${certHtml((f.facts && f.facts.certAU) || f.rating)}${meta.map((x) => `<span>${x}</span>`).join('')}</p>
+          ${scoresHtml(f.scores)}
+          <div class="mv-icons">${pictureBadges(v)}${soundBadges(v)}<button type="button" class="mv-filebtn" aria-expanded="${showFile}">File details <span aria-hidden="true">▾</span></button></div>
+          <div class="mv-filedet"${showFile ? '' : ' hidden'}>
+            <p class="mv-fine">${esc(fine)}</p>
+            ${v.file ? `<p class="mv-path">${esc(v.file)} ${revealBtn(esc(f.id), f.versions.indexOf(v), v.file)}</p>` : ''}
+          </div>
+          <p class="mv-dim mv-summary">${esc(f.summary)}</p>
           <div class="mv-actions">
             <button type="button" class="btn primary mv-play" data-mode="passthrough">▶ Play · HD sound untouched</button>
             <button type="button" class="btn ghost mv-play" data-mode="decoded">▶ Play · sound decoded</button>
             <button type="button" class="btn ghost mv-stop" hidden>■ Stop</button>
           </div>
           <div class="mv-live" aria-live="off"></div>
-          <p class="mv-dim mv-summary">${esc(f.summary)}</p>
-          ${castHtml(f.cast, esc, getApi())}
+          <div class="mv-opts">
+            ${picker}
+            ${tracks}
+            ${soundHtml()}
+            ${cropHtml()}
+          </div>
         </div>
-      </div>`;
-    wireTop(); wireSound(detail, esc); wireCrop(detail, f.id); wireCast(detail, f.cast || [], onPerson);
+      </div>
+      <div class="mv-castbox">${castHtml(f.cast, esc, getApi())}</div>`;
+    wireTop(); wireSound(detail, esc); wireCrop(detail, f.id); wireCast(detail.querySelector('.mv-castbox'), f.cast || [], onPerson);
+    const fb = detail.querySelector('.mv-filebtn');
+    fb.addEventListener('click', () => {
+      const box = detail.querySelector('.mv-filedet'), open = box.hidden;
+      box.hidden = !open; fb.setAttribute('aria-expanded', String(open));
+      try { localStorage.setItem('player.fileDetails', open ? 'open' : 'closed'); } catch { /* fine */ }
+    });
+    loadFacts(f);
     const sel = detail.querySelector('.mv-file select');
     if (sel) sel.addEventListener('change', () => { version = Number(sel.value) || 0; const nv = f.versions[version]; if (nv) { pickAid = defaultAudio(nv); pickSid = defaultSub(nv); } renderDetail(); });
     const aSel = detail.querySelector('.mv-aid'); if (aSel) aSel.addEventListener('change', () => { pickAid = Number(aSel.value) || 1; });

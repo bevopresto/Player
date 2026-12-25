@@ -142,6 +142,34 @@ function toMovie(m) {
 
 
 
+// The film page's extra details from Plex: director, genres, studio, release date and the review scores.
+function filmExtras(m) {
+  return {
+    directors: (m.Director || []).map((d) => d.tag).filter(Boolean),
+    genres: (m.Genre || []).map((g) => g.tag).filter(Boolean),
+    studio: m.studio || '', released: m.originallyAvailableAt || '',
+    scores: scoresOf(m),
+  };
+}
+// Review scores Plex keeps for a film: IMDb (out of 10), Rotten Tomatoes critics and audience, and TMDB (as percentages).
+function scoresOf(m) {
+  const out = new Map();
+  const add = (image, value) => {
+    const img = String(image || ''), v = Number(value);
+    if (!img || !(v > 0)) return;
+    let k, text;
+    if (/^imdb:/.test(img)) { k = 'imdb'; text = v.toFixed(1); }
+    else if (/rottentomatoes:\/\/image\.rating\.(ripe|rotten)/.test(img)) { k = 'critics'; text = Math.round(v * 10) + '%'; }
+    else if (/rottentomatoes:\/\/image\.rating\.(upright|spilled)/.test(img)) { k = 'audience'; text = Math.round(v * 10) + '%'; }
+    else if (/^themoviedb:/.test(img)) { k = 'tmdb'; text = Math.round(v * 10) + '%'; }
+    else return;
+    if (!out.has(k)) out.set(k, { k, text, bad: /rotten|spilled/.test(img) });
+  };
+  for (const r of m.Rating || []) add(r.image, r.value);
+  add(m.ratingImage, m.rating); add(m.audienceRatingImage, m.audienceRating);
+  return ['imdb', 'critics', 'audience', 'tmdb'].map((k) => out.get(k)).filter(Boolean);
+}
+
 // A TV show as the app uses it.
 function toShow(m) {
   return {
@@ -464,7 +492,7 @@ export class Api {
   async movie(id) {
     const mc = await this.call(`/library/metadata/${str(id)}`);
     const m = (mc.Metadata || [])[0];
-    return m ? { ...toMovie(m), cast: castOf(m) } : null;
+    return m ? { ...toMovie(m), cast: castOf(m), ...filmExtras(m) } : null;
   }
 
   // People (actors) whose name matches a search, from Plex's own search: [{ id, name, thumb }]
@@ -539,6 +567,8 @@ export class Api {
   lookupSearch(title, artist) { return this.lookup('search', { title, artist }).then((b) => ({ list: b.list, note: b.note || '' })); }
   lookupDetail(mbid) { return this.lookup('detail', { mbid }); }
   // Sharper pictures found online (Apple; for albums also the Cover Art Archive): [{ url, thumb, source, label }]
+  // Box office, budget and the Australian classification from TMDB (null without a TMDB key)
+  filmFacts(plexId, title, year) { return this.lookup('facts', { plex: plexId, title, year: year || '' }).then((b) => b.facts || null); }
   lookupArt(kind, title, artist, year, pic, plexId) { return this.lookup('art', { kind, title, artist: artist || '', year: year || '', pic: pic || 'poster', plex: plexId || '' }).then((b) => ({ list: b.list || [], notes: b.notes || [] })); }
   // Your TMDB / fanart.tv keys, kept in the helper's settings on this computer. Reading only says whether each is set.
   async artKeys() { const r = await fetch('/local/artkeys', { headers: { 'X-Player': '1' } }); return r.json(); }

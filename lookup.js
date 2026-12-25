@@ -169,7 +169,8 @@ async function coverArtArchive(title, artist) {
   return out;
 }
 // TMDB (needs your free key): every poster and backdrop for the film or show, with their sizes.
-async function tmdb(kind, pic, title, year, ids, key) {
+// The TMDB number for a film or show: from Plex's own ids if it has them, otherwise by searching the title.
+async function tmdbId(kind, title, year, ids, key) {
   const k = encodeURIComponent(key), type = kind === 'movie' ? 'movie' : 'tv';
   let id = ids.tmdb || '';
   if (!id && ids.imdb) {
@@ -189,6 +190,11 @@ async function tmdb(kind, pic, title, year, ids, key) {
     const hit = ((s && s.results) || []).find((r) => close(r.title || r.name, title)) || ((s && s.results) || [])[0];
     if (hit) id = String(hit.id);
   }
+  return id;
+}
+async function tmdb(kind, pic, title, year, ids, key) {
+  const k = encodeURIComponent(key), type = kind === 'movie' ? 'movie' : 'tv';
+  const id = await tmdbId(kind, title, year, ids, key);
   if (!id) return [];
   const j = await getJson(`${TMDB}/3/${type}/${id}/images?api_key=${k}&include_image_language=en,null`);
   const list = ((j && (pic === 'art' ? j.backdrops : j.posters)) || []);
@@ -248,4 +254,27 @@ function route(req, res, json) {
   if (u.pathname === '/lookup/detail') return detail(u.searchParams.get('mbid') || '').then((d) => json(res, 200, { ok: true, ...d }), fail);
   json(res, 404, { ok: false, error: 'Not found' });
 }
-module.exports = { findArt, route };
+// Facts for a film page from TMDB: box office and budget (US dollars, worldwide), and the Australian classification
+// and release date where TMDB has them. Returns null when there's no key or TMDB doesn't know the film.
+async function filmFacts(title, year, ids, key) {
+  if (!key) return null;
+  const id = await tmdbId('movie', title, year, ids, key);
+  if (!id) return null;
+  const j = await getJson(`${TMDB}/3/movie/${id}?api_key=${encodeURIComponent(key)}&append_to_response=release_dates`);
+  if (!j || !j.id) return null;
+  const pick = (cc) => {
+    const r = ((j.release_dates && j.release_dates.results) || []).find((x) => x.iso_3166_1 === cc);
+    const list = (r && r.release_dates) || [];
+    const cert = (list.find((d) => d.certification && (d.type === 3 || d.type === 4)) || list.find((d) => d.certification) || {}).certification || '';
+    const theatrical = list.filter((d) => d.type === 3 || d.type === 2).map((d) => d.release_date).sort()[0] || '';
+    return { cert: cert.trim(), date: theatrical ? theatrical.slice(0, 10) : '' };
+  };
+  const au = pick('AU');
+  return {
+    tmdb: String(j.id), revenue: Number(j.revenue) || 0, budget: Number(j.budget) || 0,
+    certAU: au.cert, releasedAU: au.date, released: j.release_date || '', tagline: j.tagline || '',
+    studios: (j.production_companies || []).slice(0, 2).map((c) => c.name).filter(Boolean),
+  };
+}
+
+module.exports = { findArt, filmFacts, route };
