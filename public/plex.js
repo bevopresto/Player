@@ -4,6 +4,9 @@
 // Your Plex password is never seen here. You sign in with a short link code (like signing in on a TV), and the
 // sign-in token stays in plex-auth.json next to server.js. The helper adds it to every request, so this page never holds it.
 
+// The libraries chosen in Settings for "Continue watching" (their Plex keys); empty means the usual two.
+export function continueLibs() { try { const v = JSON.parse(localStorage.getItem('player.continueLibs') || '[]'); return Array.isArray(v) ? v.map(String) : []; } catch { return []; } }
+
 export class AuthError extends Error {}
 export class NetworkError extends Error {}
 
@@ -626,9 +629,12 @@ export class Api {
   }
   // Films and episodes you have played, newest first. Anything part-way through is listed ahead of the finished ones.
   async homeContinue() {
-    const { mainMovies, tv } = await this.homeSections();   // only the main Movies and TV Shows libraries, not other video libraries
-    const jobs = (mainMovies ? [mainMovies] : []).map((s) => this.listSection(s, { type: 1, sort: 'lastViewedAt:desc', 'X-Plex-Container-Start': 0, 'X-Plex-Container-Size': 30 }));
-    if (tv) jobs.push(this.listSection(tv, { type: 4, sort: 'lastViewedAt:desc', 'X-Plex-Container-Start': 0, 'X-Plex-Container-Size': 30 }));
+    // Which libraries count: chosen in Settings, otherwise the main Movies and TV Shows libraries only
+    const { mainMovies, tv } = await this.homeSections();
+    const chosen = continueLibs();
+    let secs = [mainMovies, tv].filter(Boolean);
+    if (chosen.length) { const all = await this.videoSections(); const pick = all.filter((d) => chosen.includes(String(d.key)) && (d.type === 'movie' || d.type === 'show')); if (pick.length) secs = pick; }
+    const jobs = secs.map((s) => this.listSection(s, { type: s.type === 'show' ? 4 : 1, sort: 'lastViewedAt:desc', 'X-Plex-Container-Start': 0, 'X-Plex-Container-Size': 30 }));
     const got = await Promise.allSettled(jobs);
     const items = got.flatMap((g) => (g.status === 'fulfilled' ? g.value : [])).map(toHome).filter((x) => x.lastViewed);
     const by = (a, b) => b.lastViewed - a.lastViewed;

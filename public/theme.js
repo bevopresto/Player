@@ -8,6 +8,7 @@ export function createTheme({ busy }) {
   let audio = null, fade = 0, url = '';
   const readOn = () => { try { return localStorage.getItem('player.themeMusic') !== 'off'; } catch { return true; } };
   let on = readOn();
+  window.addEventListener('player:settings', () => { on = readOn(); if (!on) stop(500); });   // switched in Settings
 
   function ramp(a, to, ms, done) {
     clearInterval(fade);

@@ -57,12 +57,7 @@ export function openEditor({ root, esc, api, getItem, type = 1, noun = 'film', m
           <div class="e-blist"></div>
           <div class="e-bpanel" hidden></div>
         </section>` : ''}
-        <section class="mv-pics" data-kind="poster"><header><h4>${music ? 'Cover' : 'Poster'}</h4><button type="button" class="btn ghost back pv-find" data-pic="poster" title="Search ${music ? 'Apple and the Cover Art Archive' : 'TMDB and fanart.tv'} for sharper pictures">Find better art</button>${music ? '' : '<button type="button" class="pv-keysbtn" title="Your TMDB and fanart.tv keys">Art sources</button>'}<label class="pv-small" title="Hide pictures too small to look sharp"><input type="checkbox" class="pv-hide"${hideSmall ? ' checked' : ''}> Hide small <span class="pv-sn"></span></label><label class="btn ghost back mv-up">Upload your own…<input type="file" accept="image/*" hidden></label></header><p class="pv-findmsg" hidden></p>${music ? '' : `<div class="pv-keys" hidden>
-            <p class="e-note">Free keys from TMDB (themoviedb.org → Settings → API) and fanart.tv (your profile → API). They stay on this computer, in Player’s settings.</p>
-            <label class="e-f">TMDB key <input class="pv-k-tmdb" type="password" autocomplete="off" placeholder="paste your TMDB API key"></label>
-            <label class="e-f">fanart.tv key <input class="pv-k-fanart" type="password" autocomplete="off" placeholder="paste your fanart.tv API key"></label>
-            <div class="pv-keysbar"><span class="pv-keysstate"></span><button type="button" class="btn primary pv-keyssave">Save keys</button></div>
-          </div>`}<div class="mv-picgrid ${music ? 'sq' : 'tall'}"><p class="e-note">Loading from Plex…</p></div></section>
+        <section class="mv-pics" data-kind="poster"><header><h4>${music ? 'Cover' : 'Poster'}</h4><button type="button" class="btn ghost back pv-find" data-pic="poster" title="Search ${music ? 'Apple and the Cover Art Archive' : 'TMDB and fanart.tv'} for sharper pictures">Find better art</button><label class="pv-small" title="Hide pictures too small to look sharp"><input type="checkbox" class="pv-hide"${hideSmall ? ' checked' : ''}> Hide small <span class="pv-sn"></span></label><label class="btn ghost back mv-up">Upload your own…<input type="file" accept="image/*" hidden></label></header><p class="pv-findmsg" hidden></p><div class="mv-picgrid ${music ? 'sq' : 'tall'}"><p class="e-note">Loading from Plex…</p></div></section>
         ${music ? '' : `<section class="mv-pics" data-kind="art"><header><h4>Banner</h4><button type="button" class="btn ghost back pv-find" data-pic="art" title="Search TMDB and fanart.tv for sharper banners">Find better art</button><label class="pv-small" title="Hide pictures too small to look sharp"><input type="checkbox" class="pv-hide"${hideSmall ? ' checked' : ''}> Hide small <span class="pv-sn"></span></label><label class="btn ghost back mv-up">Upload your own…<input type="file" accept="image/*" hidden></label></header><p class="pv-findmsg" hidden></p><div class="mv-picgrid wide"><p class="e-note">Loading from Plex…</p></div></section>`}
       </div></div>`;
   root.appendChild(box);
@@ -158,9 +153,9 @@ export function openEditor({ root, esc, api, getItem, type = 1, noun = 'film', m
       const have = new Set(list.map((c) => c.key));
       const add = found.filter((r) => !have.has(r.url)).map((r) => ({ key: r.url, thumb: r.thumb, full: r.url, ext: true, source: r.source, label: r.label, selected: false, size: r.w && r.h ? { w: r.w, h: r.h } : null }));
       drawGrid(pic, grid, list.concat(add));
-      const extra = notes.filter((n) => /Art sources/.test(n));
+      const extra = notes.filter((n) => /Settings/.test(n));
       if (add.length) tell(`Found ${add.length} ${add.length === 1 ? 'picture' : 'pictures'} online (pink label), mixed in largest first.${hideSmall ? ' Small ones stay hidden while “Hide small” is ticked.' : ''}${extra.length ? ' ' + extra.join('. ') + '.' : ''}`);
-      else tell(`Nothing found online. ${notes.join('. ')}.${notes.some((n) => /Art sources/.test(n)) ? '' : ' If the title above isn’t exactly right, correct it and search again.'}`, true);
+      else tell(`Nothing found online. ${notes.join('. ')}.${notes.some((n) => /Settings/.test(n)) ? '' : ' If the title above isn’t exactly right, correct it and search again.'}`, true);
     } catch (err) { tell(err.message || 'Couldn’t search online.', true); }
     if (open) { btn.disabled = false; btn.textContent = was; }
   }
@@ -228,24 +223,6 @@ export function openEditor({ root, esc, api, getItem, type = 1, noun = 'film', m
     grid.classList.remove('busy');
   });
   box.querySelectorAll('.pv-find').forEach((b) => b.addEventListener('click', (e) => findArt(e.currentTarget)));
-  // "Art sources": paste your TMDB / fanart.tv keys (saved in the helper's settings on this computer)
-  const kb = q('.pv-keysbtn');
-  if (kb) {
-    const panel = q('.pv-keys'), state = q('.pv-keysstate');
-    const show = (k) => { state.textContent = [k.tmdb ? 'TMDB key saved ✓' : 'No TMDB key yet', k.fanart ? 'fanart.tv key saved ✓' : 'no fanart.tv key yet'].join(' · '); };
-    kb.addEventListener('click', async () => {
-      panel.hidden = !panel.hidden;
-      if (!panel.hidden) { try { show(await api.artKeys()); } catch { state.textContent = ''; } q('.pv-k-tmdb').focus(); }
-    });
-    q('.pv-keyssave').addEventListener('click', async () => {
-      const body = {};
-      const tk = q('.pv-k-tmdb').value.trim(), fk = q('.pv-k-fanart').value.trim();
-      if (tk) body.tmdb = tk; if (fk) body.fanart = fk;
-      if (!tk && !fk) { state.textContent = 'Paste a key first.'; return; }
-      try { const k = await api.saveArtKeys(body); q('.pv-k-tmdb').value = ''; q('.pv-k-fanart').value = ''; show(k); state.textContent += ' — now press Find better art.'; }
-      catch (err) { state.textContent = err.message; }
-    });
-  }
   box.querySelectorAll('.pv-hide').forEach((cb) => cb.addEventListener('change', () => {
     hideSmall = cb.checked;
     try { localStorage.setItem('player.hideSmallPics', hideSmall ? 'on' : 'off'); } catch { /* fine */ }

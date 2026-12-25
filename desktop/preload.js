@@ -1,6 +1,14 @@
-// Runs in the Player window before the page. Its only job: show a small "Update ready" pill when a new version of
+// Runs in the Player window before the page. It shows a small "Update ready" pill when a new version of
 // the app has downloaded (Windows: restart into it; Mac: download the new app).
-const { ipcRenderer } = require('electron');
+const { ipcRenderer, contextBridge } = require('electron');
+
+// For the Settings panel's "About" section.
+contextBridge.exposeInMainWorld('playerApp', {
+  version: () => ipcRenderer.invoke('player:version'),
+  checkNow: () => ipcRenderer.invoke('player:check'),
+  openData: () => ipcRenderer.send('player:open-data'),
+  mac: process.platform === 'darwin',
+});
 
 function show(u) {
   let pill = document.getElementById('appUpdatePill');

@@ -118,7 +118,7 @@ function createWindow(addr) {
 }
 
 /* ---------- updates (installed app only; it checks the GitHub release page) ---------- */
-let autoUpdater = null;
+let autoUpdater = null, macCheck = null;
 function newer(a, b) {   // is version a later than b?
   const x = String(a).replace(/^v/, '').split('.').map(Number), y = String(b).replace(/^v/, '').split('.').map(Number);
   for (let i = 0; i < 3; i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); }
@@ -128,15 +128,16 @@ function newer(a, b) {   // is version a later than b?
 // a new version and offers the download (open it and drag Player into Applications, as the first time).
 function setupMacUpdates() {
   const arch = process.arch === 'arm64' ? 'arm64' : 'x64';
-  const check = async () => {
+  const check = macCheck = async () => {
     try {
       const r = await fetch('https://api.github.com/repos/bevopresto/Player/releases/latest', { headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'Player' } });
       if (!r.ok) return;
       const rel = await r.json();
       const v = String(rel.tag_name || '').replace(/^v/, '');
       const dmg = (rel.assets || []).find((a) => a.name === `Player-${v}-mac-${arch}.dmg`);
-      if (v && dmg && newer(v, app.getVersion())) { update = { available: true, version: v, mac: true, url: dmg.browser_download_url }; pushUpdate(); }
-    } catch { /* no internet: try later */ }
+      if (v && dmg && newer(v, app.getVersion())) { update = { available: true, version: v, mac: true, url: dmg.browser_download_url }; pushUpdate(); return { state: 'available', version: v }; }
+      return { state: 'latest' };
+    } catch { return { state: 'error' }; /* no internet: try later */ }
   };
   setTimeout(check, 15000);
   setInterval(check, 6 * 60 * 60 * 1000);
@@ -160,6 +161,21 @@ ipcMain.on('player:install-update', () => {
   quitting = true;
   shutDown().then(() => autoUpdater.quitAndInstall(false, true));
 });
+
+// For the Settings panel: the version, a "Check now" button and "Open data folder".
+ipcMain.handle('player:version', () => app.getVersion());
+ipcMain.handle('player:check', async () => {
+  if (!app.isPackaged) return { state: 'dev' };
+  if (update.available) return { state: update.mac ? 'available' : 'ready', version: update.version };
+  if (MAC) return macCheck ? macCheck() : { state: 'error' };
+  if (!autoUpdater) return { state: 'error' };
+  try {
+    const r = await autoUpdater.checkForUpdates();
+    const v = r && r.updateInfo && r.updateInfo.version;
+    return v && newer(v, app.getVersion()) ? { state: 'downloading', version: v } : { state: 'latest' };
+  } catch { return { state: 'error' }; }
+});
+ipcMain.on('player:open-data', () => { shell.openPath(DATA); });
 
 /* ---------- closing: let go of speakers, stop mpv, then quit ---------- */
 let quitting = false, shutting = null;

@@ -231,9 +231,9 @@ async function findArt(kind, title, artist, year, opts = {}) {
   } else {
     // Apple's film search stopped answering in late 2026, so films and shows use TMDB and fanart.tv (free keys)
     if (keys.tmdb) jobs.push(tryIt('TMDB', tmdb(kind, pic, title, year, ids, keys.tmdb)));
-    else notes.push('TMDB: add your free TMDB key under “Art sources”');
+    else notes.push('TMDB: add your free TMDB key in Settings → Artwork');
     if (keys.fanart) jobs.push(tryIt('fanart.tv', fanart(kind, pic, ids, keys.fanart)));
-    else notes.push('fanart.tv: add a key under “Art sources” for more');
+    else notes.push('fanart.tv: add a key in Settings → Artwork for more');
   }
   const all = (await Promise.all(jobs)).flat();
   const seen = new Set();

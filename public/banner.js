@@ -39,11 +39,8 @@ export function createBanner({ root, esc, getApi }) {
     };
     tryAt(0);
   }
-  const tbtn = document.createElement('button');
-  tbtn.type = 'button'; tbtn.className = 'hm-trbtn';
-  const paintBtn = () => { tbtn.textContent = trailersOn() ? 'Trailers: on' : 'Trailers: off'; tbtn.setAttribute('aria-pressed', String(trailersOn())); };
-  tbtn.addEventListener('click', () => { try { localStorage.setItem('player.trailers', trailersOn() ? 'off' : 'on'); } catch { /* fine */ } paintBtn(); if (!trailersOn()) stopTrailer(); });
-  paintBtn(); el.appendChild(tbtn);
+  // Trailers are switched on or off in Settings; stop at once if they are turned off.
+  window.addEventListener('player:settings', () => { if (!trailersOn()) stopTrailer(); });
   const art = (n) => el.querySelector(n ? '.hm-art.b' : '.hm-art.a');
 
   function set(item) {

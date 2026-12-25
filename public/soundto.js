@@ -10,6 +10,10 @@ function loadDevices(force = false) {
   return fetch('/video/devices').then((r) => r.json()).then((j) => { devicesAt = Date.now(); return (devices = { pc: j.devices || [], nodes: j.nodes || [], delays: j.delays || {} }); }).catch(() => devices || { pc: [], nodes: [] });
 }
 
+// The film window choice (full screen / corner / normal), now set in Settings.
+export function getWindowMode() { return load().win || 'full'; }
+export function setWindowMode(v) { const s = load(); s.win = v; save(s); }
+
 // What to send with a play request.
 export function soundChoice() {
   const s = load();
@@ -19,8 +23,6 @@ export function soundChoice() {
 
 export function soundHtml() {
   return `<div class="mv-snd">
-    <label class="mv-pick mv-snd-winrow">Window <select class="mv-snd-win"><option value="full">Full screen</option><option value="corner">Small corner, on top</option><option value="window">Normal window</option></select></label>
-    <p class="mv-dim mv-snd-winnote" hidden>In the player: F = full screen, T = keep on top. Drag the edges to resize.</p>
     <label class="mv-pick">Sound to <select class="mv-snd-dev"><option value="">PC speakers (usual)</option></select></label>
     <label class="mv-pick mv-snd-lag" hidden><span class="mv-snd-l">Sound lag</span><span class="mv-snd-in"><input class="mv-snd-delay" type="number" min="-5" max="15" step="0.1" inputmode="decimal"> <span>seconds</span></span></label>
     <label class="mv-pick mv-snd-boost" hidden title="Turns the centre speaker (voices) up in the stereo mix sent to the speaker. Takes effect next time you press play."><span class="mv-snd-l">Dialogue boost</span><span class="mv-snd-in"><input type="checkbox" class="mv-snd-boostbox"> <small class="mv-dim">clearer voices</small></span></label>
@@ -35,9 +37,6 @@ export async function wireSound(box, esc) {
   const boostL = wrap.querySelector('.mv-snd-boost'), boostBox = wrap.querySelector('.mv-snd-boostbox');
   const sel = wrap.querySelector('.mv-snd-dev'), lag = wrap.querySelector('.mv-snd-lag'), inp = wrap.querySelector('.mv-snd-delay'), note = wrap.querySelector('.mv-snd-note');
   const s = load();
-  const winSel = wrap.querySelector('.mv-snd-win'), winNote = wrap.querySelector('.mv-snd-winnote');
-  winSel.value = s.win || 'full'; winNote.hidden = winSel.value === 'full';
-  winSel.addEventListener('change', () => { s.win = winSel.value; winNote.hidden = s.win === 'full'; save(s); });
   const show = () => {
     const on = !!sel.value;
     lag.hidden = !on; note.hidden = !on;

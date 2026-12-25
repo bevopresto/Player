@@ -661,9 +661,6 @@ export function initMovies({ root, esc, getApi, onBeforePlay, onEdited, onPerson
             <button type="button" class="btn ghost mv-play" data-mode="decoded">▶ Play · sound decoded</button>
             <button type="button" class="btn ghost mv-stop" hidden>■ Stop</button>
           </div>
-          <label class="mv-pick mv-diag">Live diagnostics over the film
-            <select><option value="full">Full</option><option value="compact">Compact</option><option value="off">Off</option></select>
-          </label>
           <div class="mv-live" aria-live="off"></div>
           <p class="mv-dim mv-summary">${esc(f.summary)}</p>
           ${castHtml(f.cast, esc, getApi())}
@@ -677,9 +674,6 @@ export function initMovies({ root, esc, getApi, onBeforePlay, onEdited, onPerson
     const fSel = detail.querySelector('.mv-from'); if (fSel) fSel.addEventListener('change', () => { pickFrom = fSel.value; });
     detail.querySelectorAll('.mv-play').forEach((b) => b.addEventListener('click', () => play(b.dataset.mode)));
     detail.querySelector('.mv-stop').addEventListener('click', stop);
-    const ds = detail.querySelector('.mv-diag select');
-    try { ds.value = localStorage.getItem('player.diag') || 'full'; } catch { /* default */ }
-    ds.addEventListener('change', () => { try { localStorage.setItem('player.diag', ds.value); } catch { /* fine */ } });
     refresh();
   }
 
@@ -697,7 +691,7 @@ export function initMovies({ root, esc, getApi, onBeforePlay, onEdited, onPerson
       const canResume = current.resumeAt >= 60 && (!current.duration || current.resumeAt < current.duration * 0.95);
       const r = await post('/video/play', {
         partKey: v.partKey, title: `${current.title}${current.year ? ` (${current.year})` : ''}`, mode, fps: v.fps,
-        diag: detail.querySelector('.mv-diag select').value,
+        diag: (() => { try { return localStorage.getItem('player.diag') || 'full'; } catch { return 'full'; } })(),
         start: canResume && pickFrom === 'resume' ? current.resumeAt : 0,
         aid: v.audio.length ? pickAid : 0, sid: pickSid, ratingKey: current.id, duration: current.duration, ...soundChoice(), crop: cropValue(detail),
       });

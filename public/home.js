@@ -144,11 +144,8 @@ export function initHome({ root, esc, getApi, getAlbums, onOpenFilm, onOpenAlbum
     };
     tryAt(0);
   }
-  const trBtn = document.createElement('button');
-  trBtn.type = 'button'; trBtn.className = 'hm-trbtn';
-  const paintTr = () => { trBtn.textContent = trailersOn() ? 'Trailers: on' : 'Trailers: off'; trBtn.setAttribute('aria-pressed', String(trailersOn())); };
-  trBtn.addEventListener('click', () => { try { localStorage.setItem('player.trailers', trailersOn() ? 'off' : 'on'); } catch { /* fine */ } paintTr(); if (!trailersOn()) stopTrailer(); else if (selected && selected.trailer) { const my = ++trailToken; trailTimer = setTimeout(() => playTrailer(selected, my), 300); } });
-  paintTr(); $('.hm-hero').appendChild(trBtn);
+  // Trailers are switched on or off in Settings.
+  window.addEventListener('player:settings', () => { if (!trailersOn()) stopTrailer(); else if (selected && selected.trailer && !vid) { const my = ++trailToken; trailTimer = setTimeout(() => playTrailer(selected, my), 300); } });
 
   function select(it, fromUser) {
     if (!it || it === selected) return;

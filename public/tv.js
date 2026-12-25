@@ -458,9 +458,6 @@ export function initTv({ root, esc, getApi, onBeforePlay, onEdited, musicBusy, o
           <button type="button" class="btn ghost mv-play" data-mode="decoded">▶ Play · sound decoded</button>
           <button type="button" class="btn ghost mv-stop" hidden>■ Stop</button>
         </div>
-        <label class="mv-pick mv-diag">Live diagnostics over the episode
-          <select><option value="full">Full</option><option value="compact">Compact</option><option value="off">Off</option></select>
-        </label>
         <div class="mv-live" aria-live="off"></div>`;
     }
     box.innerHTML = `<div class="tv-epcard">
@@ -481,9 +478,6 @@ export function initTv({ root, esc, getApi, onBeforePlay, onEdited, musicBusy, o
     const rSel = q('.mv-from'); if (rSel) rSel.addEventListener('change', () => { pickFrom = rSel.value; });
     box.querySelectorAll('.mv-play').forEach((b) => b.addEventListener('click', () => play(b.dataset.mode)));
     q('.mv-stop').addEventListener('click', stop);
-    const ds = q('.mv-diag select');
-    try { ds.value = localStorage.getItem('player.diag') || 'full'; } catch { /* default */ }
-    ds.addEventListener('change', () => { try { localStorage.setItem('player.diag', ds.value); } catch { /* fine */ } });
     refresh();
   }
 
@@ -502,9 +496,8 @@ export function initTv({ root, esc, getApi, onBeforePlay, onEdited, musicBusy, o
     try { onBeforePlay && onBeforePlay(); } catch { /* music may not be playing */ }
     try {
       const canResume = e.resumeAt >= 60 && (!e.duration || e.resumeAt < e.duration * 0.95);
-      const diag = box.querySelector('.mv-diag select');
       const r = await post('/video/play', {
-        partKey: v.partKey, title, mode, fps: v.fps, diag: diag ? diag.value : 'full',
+        partKey: v.partKey, title, mode, fps: v.fps, diag: (() => { try { return localStorage.getItem('player.diag') || 'full'; } catch { return 'full'; } })(),
         start: canResume && pickFrom === 'resume' ? e.resumeAt : 0,
         aid: v.audio.length ? pickAid : 0, sid: pickSid, ratingKey: e.id, duration: e.duration, ...soundChoice(), crop: cropValue(box),
       });

@@ -8,6 +8,7 @@ import { initMovies } from './movies.js';
 import { initTv } from './tv.js';
 import { initHome } from './home.js';
 import { createMiniPlayer } from './mini.js';
+import { initSettings } from './settings.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 // Motion. This is your own app, so its movement (cover tilt, sliding pages, flying covers) is ON by default, even when
@@ -2112,7 +2113,6 @@ async function loadCast(rescan) {
   if (!ptMenu.hidden) renderPlayTo();   // the Play to… menu shows the new list (and stops saying it is still looking)
 }
 function renderCast() {
-  $('#volEng').hidden = !!castTarget;
   el.volOut.hidden = !!castTarget;
   const rows = [{ id: '', label: 'This computer', sub: '', on: !castTarget }].concat(castDevices.filter((d) => !d.secondary).map((d) => ({
     id: d.id, label: d.name, sub: d.offline ? 'not answering' : d.kind === 'airplay' ? (d.pairing === 'Mandatory' && !d.paired ? 'needs pairing' : 'AirPlay') : d.model, on: !!castTarget && castTarget.id === d.id, dev: d, off: d.offline,
@@ -2841,3 +2841,10 @@ paintFs();
   });
   paintTheme();
 }
+
+/* ---------- Settings (gear button) ---------- */
+initSettings({
+  getApi: () => api, getServer: () => serverName, esc,
+  engineBox: document.getElementById('volEng'), signOutBtn: el.signOut,
+  onContinueChange: () => { home.reset(); if (!el.home.hidden) home.show(); },
+});
