@@ -285,6 +285,7 @@ export function initTv({ root, esc, getApi, onBeforePlay, onEdited, musicBusy, o
     detail.innerHTML = `${heroHtml(s)}
       <div class="mv-top"><button type="button" class="btn ghost back mv-back">← ${returnTo ? 'Home' : 'TV Shows'}</button><span class="mv-topr"><button type="button" class="btn ghost back mv-editbtn">${PENCIL} Edit</button></span></div>
       <div class="mv-cols tv-cols">${poster}<div class="mv-info tv-info"></div></div>
+      <div class="tv-castbox"></div>
       <section class="tv-eps" aria-label="Episodes">
         <div class="tv-epshead"><h3>Episodes</h3><div class="tv-chips" role="group" aria-label="Jump to a season"></div></div>
         <div class="hm-scroller"><button type="button" class="hm-arrow l" aria-label="Scroll left">‹</button><div class="tv-track"></div><button type="button" class="hm-arrow r" aria-label="Scroll right">›</button></div>
@@ -327,9 +328,10 @@ export function initTv({ root, esc, getApi, onBeforePlay, onEdited, musicBusy, o
       ${s.genres && s.genres.length ? `<p class="mv-fine">${esc(s.genres.slice(0, 4).join(' · '))}${s.network || s.studio ? ` · ${esc(s.network || s.studio)}` : ''}</p>` : ''}
       <p class="mv-dim mv-summary">${esc(s.summary)}</p>
       <div class="mv-actions">${label ? `<button type="button" class="btn primary tv-next" title="${esc(sub)}">${esc(label)}</button>` : ''}</div>
-      ${sub ? `<p class="mv-fine tv-nextsub">${esc(sub)}</p>` : ''}
-      ${castHtml(s.cast, esc, getApi())}`;
-    wireCast(box, s.cast || [], onPerson);
+      ${sub ? `<p class="mv-fine tv-nextsub">${esc(sub)}</p>` : ''}`;
+    // the cast runs the full width of the page, lined up with the episodes below
+    const cb = detail.querySelector('.tv-castbox');
+    if (cb) { cb.innerHTML = castHtml(s.cast, esc, getApi()); wireCast(cb, s.cast || [], onPerson); }
     const nb = box.querySelector('.tv-next');
     if (nb) nb.addEventListener('click', async () => {
       nb.disabled = true;

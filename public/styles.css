@@ -1303,3 +1303,9 @@ body:is([data-view="home"],[data-view="movies"],[data-view="tv"]) .topbar .topri
 .st-upd{margin-top:-.2rem}
 .settings[hidden]{display:none}
 .st-signout .signout{padding:.45rem 1rem;border:1px solid rgba(var(--ink-rgb),.22);border-radius:999px;color:var(--ink)}
+/* TV pages: the cast row spans the page, lined up with the Episodes section */
+.tv-castbox{padding-inline:clamp(16px,2vw,32px)}
+.tv-castbox:empty{display:none}
+.tv-castbox .cr{margin-top:2rem}
+.tv-castbox .cr-arrow.prev{left:-14px}
+.tv-castbox .cr-arrow.next{right:-14px}
