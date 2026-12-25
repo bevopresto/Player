@@ -1230,3 +1230,19 @@ body:is([data-view="home"],[data-view="movies"],[data-view="tv"]) .topbar .topri
 .pv-findmsg{margin:.2rem 0 .7rem;font-size:.84rem;color:var(--ink-2)}
 .pv-findmsg.bad{color:#d1495b}
 .pv-findmsg[hidden]{display:none}
+/* the cast row on a film's or show's page */
+.cr{margin-top:1.6rem}
+.cr-h{margin:0 0 .7rem;font-size:.78rem;letter-spacing:.12em;text-transform:uppercase;color:var(--ink-2);font-weight:700}
+.cr-row{display:flex;gap:.9rem;overflow-x:auto;padding:.2rem .1rem .6rem;scrollbar-width:thin;scroll-snap-type:x proximity}
+.cr-p{flex:0 0 96px;display:grid;justify-items:center;align-content:start;gap:.15rem;text-align:center;background:none;border:0;padding:0;color:inherit;font:inherit;cursor:pointer;scroll-snap-align:start}
+.cr-face{width:84px;height:84px;border-radius:50%;overflow:hidden;background:rgba(var(--ink-rgb),.1);display:grid;place-items:center;margin-bottom:.35rem;transition:transform .2s var(--ease),box-shadow .2s var(--ease)}
+.cr-face img{width:100%;height:100%;object-fit:cover;object-position:center 20%}
+.cr-initial{font-size:1.6rem;font-weight:700;color:var(--ink-2)}
+.cr-p b{font-size:.8rem;line-height:1.2;font-weight:650}
+.cr-p small{font-size:.74rem;line-height:1.2;color:var(--ink-2);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.cr-p:hover .cr-face,.cr-p:focus-visible .cr-face{transform:scale(1.06);box-shadow:0 0 0 2px var(--accent)}
+/* an actor's page in the search window */
+.sp-head{display:flex;align-items:center;gap:1rem;padding:.6rem .4rem 1rem}
+.sp-head img{width:64px;height:64px;border-radius:50%;object-fit:cover;object-position:center 20%}
+.sp-head h3{margin:0;font-size:1.2rem}
+.sp-head .s-note{margin:.15rem 0 0}

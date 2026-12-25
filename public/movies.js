@@ -1,4 +1,5 @@
 import { cropHtml, wireCrop, cropValue } from './crop.js';
+import { castHtml, wireCast } from './castrow.js';
 import { soundHtml, wireSound, soundChoice, lockPassthrough } from './soundto.js';
 import { openEditor } from './editor.js';
 import { openTmmBulk } from './tmmbulk.js';
@@ -102,7 +103,7 @@ export function soundBadges(v) {
 }
 const esc2 = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
-export function initMovies({ root, esc, getApi, onBeforePlay, onEdited }) {
+export function initMovies({ root, esc, getApi, onBeforePlay, onEdited, onPerson }) {
   root.innerHTML = `
     <div class="mv-head">
       <h1 class="mv-title">Movies</h1>
@@ -552,7 +553,7 @@ export function initMovies({ root, esc, getApi, onBeforePlay, onEdited }) {
     try {
       const full = await getApi().movie(id);
       if (full && full.versions.length) { f.versions = full.versions; f.summary = full.summary; f.resumeAt = full.resumeAt; f.watched = full.watched; }
-      if (full) { if (full.art) f.art = full.art; if (full.thumb) f.thumb = full.thumb; if (full.libKey && !f.libKey) f.libKey = full.libKey; }
+      if (full) { if (full.art) f.art = full.art; if (full.thumb) f.thumb = full.thumb; if (full.libKey && !f.libKey) f.libKey = full.libKey; f.cast = full.cast || []; }
     } catch { /* the list's data will do */ }
     f.full = true;
     if (f.versions[0]) { pickAid = defaultAudio(f.versions[0]); pickSid = defaultSub(f.versions[0]); }
@@ -665,9 +666,10 @@ export function initMovies({ root, esc, getApi, onBeforePlay, onEdited }) {
           </label>
           <div class="mv-live" aria-live="off"></div>
           <p class="mv-dim mv-summary">${esc(f.summary)}</p>
+          ${castHtml(f.cast, esc, getApi())}
         </div>
       </div>`;
-    wireTop(); wireSound(detail, esc); wireCrop(detail, f.id);
+    wireTop(); wireSound(detail, esc); wireCrop(detail, f.id); wireCast(detail, f.cast || [], onPerson);
     const sel = detail.querySelector('.mv-file select');
     if (sel) sel.addEventListener('change', () => { version = Number(sel.value) || 0; const nv = f.versions[version]; if (nv) { pickAid = defaultAudio(nv); pickSid = defaultSub(nv); } renderDetail(); });
     const aSel = detail.querySelector('.mv-aid'); if (aSel) aSel.addEventListener('change', () => { pickAid = Number(aSel.value) || 1; });

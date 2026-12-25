@@ -93,6 +93,7 @@ const movies = initMovies({
   // A film needs the sound device to itself, so music stops first (the helper also lets go of the exclusive-mode engine).
   onBeforePlay: () => stopPlayback(),
   onEdited: () => home.reset(), // Home re-reads its rows the next time you open it
+  onPerson: (p) => searchUi && searchUi.openPerson(p),
 });
 
 /* ---------- TV page ---------- */
@@ -102,6 +103,7 @@ const tv = initTv({
   getApi: () => api,
   onBeforePlay: () => stopPlayback(),
   onEdited: () => home.reset(),
+  onPerson: (p) => searchUi && searchUi.openPerson(p),
   musicBusy: () => { try { return !audio.paused && !audio.ended; } catch { return false; } },
 });
 
@@ -1194,6 +1196,7 @@ async function openAlbum(id, opts = {}) {
 
 /* ---------- search (its own feature: albums, artists and tracks) ---------- */
 let searchStarted = false;
+let searchUi = null;   // the search window (also shows an actor's films and shows)
 // After choosing an artist (or "See all") in search, the Albums page is narrowed. A pink "All albums" pill leads back.
 let scope = null; // { text, page }
 function paintScope() {
@@ -1227,8 +1230,8 @@ function startSearch() {
   $('#searchBtn').hidden = false;
   if (searchStarted) return;
   searchStarted = true;
-  initSearch({
-    api: { coverUrl: (...a) => api.coverUrl(...a), searchTracks: (...a) => api.searchTracks(...a), posterUrl: (...a) => api.posterUrl(...a) },
+  searchUi = initSearch({
+    api: { coverUrl: (...a) => api.coverUrl(...a), searchTracks: (...a) => api.searchTracks(...a), posterUrl: (...a) => api.posterUrl(...a), withActor: (...a) => api.withActor(...a) },
     getCards: () => cards,
     getVideo: async () => {
       const films = await api.allMovies().catch(() => []);

@@ -171,5 +171,30 @@ export function initSearch({ api, getCards, getVideo, onAlbum, onArtist, onTrack
     if ((e.key === 'k' || e.key === 'K') && (e.ctrlKey || e.metaKey)) { e.preventDefault(); isOpen ? close() : open(); }
     else if (e.key === '/' && !typing && !e.ctrlKey && !e.metaKey && !e.altKey && !isOpen) { e.preventDefault(); open(); }
   });
-  return { open, close, get isOpen() { return isOpen; } };
+  // An actor's page, in the search window: every film and show of theirs on the server. Typing goes back to searching.
+  async function openPerson(person) {
+    if (!person || !api.withActor) return;
+    open();
+    const mine = ++seq;
+    const head = `<div class="sp-head">${person.thumb ? `<img src="${esc(api.posterUrl(person.thumb, 160))}" alt="" onerror="this.remove()">` : ''}<div><h3>${esc(person.name)}</h3><p class="s-note">On your Plex server</p></div></div>`;
+    results.innerHTML = head + '<p class="s-hint">Looking…</p>';
+    rows = []; sel = -1;
+    let got;
+    try { got = await api.withActor(person); } catch { got = null; }
+    if (mine !== seq || !isOpen) return;
+    if (!got) { results.innerHTML = head + '<p class="s-hint">Couldn’t ask Plex just now.</p>'; return; }
+    let html = head;
+    const row = (kind, x) => {
+      rows.push({ kind, id: x.id });
+      return `<button type="button" class="sr" role="option" aria-selected="false" data-r="${rows.length - 1}"><span class="sr-art">${x.thumb ? `<img src="${esc(api.posterUrl(x.thumb, 96))}" alt="" loading="lazy" decoding="async">` : ''}</span>`
+        + `<span class="sr-text"><b>${esc(x.title)}</b>${x.lib && !/^(movies|tv shows)$/i.test(x.lib) ? `<small>${esc(x.lib)}</small>` : ''}</span><span class="sr-meta">${x.year || ''}</span></button>`;
+    };
+    if (got.films.length) html += `<section class="sg"><h3>Films (${got.films.length})</h3>${got.films.map((x) => row('film', x)).join('')}</section>`;
+    if (got.shows.length) html += `<section class="sg"><h3>TV shows (${got.shows.length})</h3>${got.shows.map((x) => row('show', x)).join('')}</section>`;
+    if (!got.films.length && !got.shows.length) html += '<p class="s-hint">Nothing else of theirs on the server.</p>';
+    results.innerHTML = html;
+    if (rows.length) select(0, false);
+  }
+
+  return { open, close, openPerson, get isOpen() { return isOpen; } };
 }

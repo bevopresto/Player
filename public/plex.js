@@ -101,6 +101,10 @@ function toAlbum(m) {
 }
 
 // A film as the app uses it. `versions` holds each file Plex has for it (a 4K copy and a 1080p copy, say).
+// The cast, in Plex's billing order: { id, name, role, thumb }
+function castOf(m) {
+  return (m.Role || []).filter((r) => r && r.tag).map((r) => ({ id: str(r.id || ''), name: r.tag, role: r.role || '', thumb: r.thumb || '' }));
+}
 function toMovie(m) {
   const versions = (m.Media || []).map((x) => {
     const part = (x.Part || [])[0] || {};
@@ -457,7 +461,26 @@ export class Api {
   async movie(id) {
     const mc = await this.call(`/library/metadata/${str(id)}`);
     const m = (mc.Metadata || [])[0];
-    return m ? toMovie(m) : null;
+    return m ? { ...toMovie(m), cast: castOf(m) } : null;
+  }
+
+  // Everything on the server with a given actor: films and TV shows from every library.
+  async withActor(person) {
+    const secs = ((await this.call('/library/sections')).Directory || []).filter((d) => d.type === 'movie' || d.type === 'show');
+    const films = [], shows = [], seen = new Set();
+    await Promise.all(secs.map(async (d) => {
+      const type = d.type === 'movie' ? 1 : 2;
+      const q = person.id ? { type, actor: person.id } : { type, 'actor.title': person.name };
+      let mc;
+      try { mc = await this.call(`/library/sections/${d.key}/all`, q); } catch { return; }
+      for (const m of mc.Metadata || []) {
+        if (seen.has(m.ratingKey)) continue; seen.add(m.ratingKey);
+        const x = { id: str(m.ratingKey), title: m.title || '', year: Number(m.year) || 0, thumb: m.thumb || '', lib: d.title || '' };
+        (type === 1 ? films : shows).push(x);
+      }
+    }));
+    const byYear = (a, b) => (b.year - a.year) || a.title.localeCompare(b.title);
+    return { films: films.sort(byYear), shows: shows.sort(byYear) };
   }
 
 
@@ -543,7 +566,7 @@ export class Api {
   }
   async show(id) {
     const m = ((await this.call(`/library/metadata/${str(id)}`)).Metadata || [])[0];
-    return m ? toShow(m) : null;
+    return m ? { ...toShow(m), cast: castOf(m) } : null;
   }
   // Seasons (Specials is season 0) and every episode, in order.
   async showSeasons(id) {

@@ -1,4 +1,5 @@
 import { cropHtml, wireCrop, cropValue } from './crop.js';
+import { castHtml, wireCast } from './castrow.js';
 import { createTheme } from './theme.js';
 // The TV pages.
 //
@@ -44,7 +45,7 @@ export function nextUp(eps) {
   return { ep: order[0], why: 'again' };
 }
 
-export function initTv({ root, esc, getApi, onBeforePlay, onEdited, musicBusy }) {
+export function initTv({ root, esc, getApi, onBeforePlay, onEdited, musicBusy, onPerson }) {
   const theme = createTheme({ busy: () => !!(musicBusy && musicBusy()) });
   root.innerHTML = `
     <div class="mv-head">
@@ -332,7 +333,9 @@ export function initTv({ root, esc, getApi, onBeforePlay, onEdited, musicBusy })
       ${s.genres && s.genres.length ? `<p class="mv-fine">${esc(s.genres.slice(0, 4).join(' · '))}${s.network || s.studio ? ` · ${esc(s.network || s.studio)}` : ''}</p>` : ''}
       <p class="mv-dim mv-summary">${esc(s.summary)}</p>
       <div class="mv-actions">${label ? `<button type="button" class="btn primary tv-next" title="${esc(sub)}">${esc(label)}</button>` : ''}</div>
-      ${sub ? `<p class="mv-fine tv-nextsub">${esc(sub)}</p>` : ''}`;
+      ${sub ? `<p class="mv-fine tv-nextsub">${esc(sub)}</p>` : ''}
+      ${castHtml(s.cast, esc, getApi())}`;
+    wireCast(box, s.cast || [], onPerson);
     const nb = box.querySelector('.tv-next');
     if (nb) nb.addEventListener('click', async () => {
       nb.disabled = true;
@@ -574,7 +577,7 @@ export function initTv({ root, esc, getApi, onBeforePlay, onEdited, musicBusy })
     const api = getApi();
     const [info, ss, eps] = await Promise.allSettled([api.show(id), api.showSeasons(id), api.showEpisodes(id)]);
     if (!current || current.id !== id) return;
-    if (info.status === 'fulfilled' && info.value) { const v = info.value; Object.assign(s, { theme: v.theme || s.theme || '', summary: v.summary || s.summary, art: v.art || s.art, thumb: v.thumb || s.thumb, genres: v.genres, rating: v.rating, studio: v.studio, network: v.network, libKey: s.libKey || v.libKey, episodes: v.episodes, seasons: v.seasons, watched: v.watched }); }
+    if (info.status === 'fulfilled' && info.value) { const v = info.value; Object.assign(s, { cast: v.cast || s.cast || [], theme: v.theme || s.theme || '', summary: v.summary || s.summary, art: v.art || s.art, thumb: v.thumb || s.thumb, genres: v.genres, rating: v.rating, studio: v.studio, network: v.network, libKey: s.libKey || v.libKey, episodes: v.episodes, seasons: v.seasons, watched: v.watched }); }
     seasons = ss.status === 'fulfilled' ? ss.value : [];
     episodes = eps.status === 'fulfilled' ? eps.value : [];
     episodesLoaded = true;
