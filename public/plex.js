@@ -499,7 +499,7 @@ export class Api {
   lookupSearch(title, artist) { return this.lookup('search', { title, artist }).then((b) => ({ list: b.list, note: b.note || '' })); }
   lookupDetail(mbid) { return this.lookup('detail', { mbid }); }
   // Sharper pictures found online (Apple; for albums also the Cover Art Archive): [{ url, thumb, source, label }]
-  lookupArt(kind, title, artist, year) { return this.lookup('art', { kind, title, artist: artist || '', year: year || '' }).then((b) => b.list || []); }
+  lookupArt(kind, title, artist, year) { return this.lookup('art', { kind, title, artist: artist || '', year: year || '' }).then((b) => ({ list: b.list || [], notes: b.notes || [] })); }
   splitMovie(id) { return this.change('split', id, {}, { body: '{}', headers: { 'Content-Type': 'application/json' } }); }
   // Collections in a library, and removing a one-film collection
   async collections(libKey) {

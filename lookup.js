@@ -128,13 +128,20 @@ async function itunes(kind, title, artist, year) {
   const media = kind === 'album' ? 'music' : kind === 'movie' ? 'movie' : 'tvShow';
   const entity = kind === 'album' ? 'album' : kind === 'movie' ? 'movie' : 'tvSeason';
   const term = kind === 'album' && artist && !/^various artists$/i.test(artist) ? `${artist} ${trimTitle(title) || title}` : (trimTitle(title) || title);
-  const j = await getJson(`${ITUNES}/search?term=${encodeURIComponent(term)}&media=${media}&entity=${entity}&limit=25&country=au`);
-  const out = [];
-  for (const r of (j && j.results) || []) {
+  // the Australian store first, then the US one (it often has more, and sometimes sharper, artwork)
+  const results = [];
+  for (const country of ['au', 'us']) {
+    const j = await getJson(`${ITUNES}/search?term=${encodeURIComponent(term)}&media=${media}&entity=${entity}&limit=25&country=${country}`);
+    results.push(...((j && j.results) || []));
+  }
+  const out = [], seenArt = new Set();
+  for (const r of results) {
+    if (!r.artworkUrl100 || seenArt.has(big(r.artworkUrl100, 3000))) continue;
     const name = kind === 'album' ? r.collectionName : kind === 'movie' ? r.trackName : String(r.collectionName || '').replace(/,?\s*(season|series)\s*\d+.*$/i, '');
     if (!name || !r.artworkUrl100 || !close(name, title)) continue;
     const y = Number(String(r.releaseDate || '').slice(0, 4)) || 0;
     if (kind === 'movie' && year && y && Math.abs(y - Number(year)) > 1) continue;
+    seenArt.add(big(r.artworkUrl100, 3000));
     out.push({
       url: big(r.artworkUrl100, 3000), thumb: big(r.artworkUrl100, 600), source: 'Apple',
       label: [kind === 'album' ? r.artistName : '', r.collectionName && kind !== 'album' ? r.collectionName : (kind === 'movie' ? r.trackName : ''), y || ''].filter(Boolean).join(' · '),
@@ -161,11 +168,15 @@ async function coverArtArchive(title, artist) {
 async function findArt(kind, title, artist, year) {
   if (!['album', 'movie', 'show'].includes(kind)) throw new Error('Unknown kind of picture.');
   if (!String(title || '').trim()) throw new Error('Needs a title to search for.');
-  const jobs = [itunes(kind, title, artist, year).catch(() => [])];
-  if (kind === 'album') jobs.push(coverArtArchive(title, artist).catch(() => []));
+  // each source reports what went wrong instead of failing quietly, so the page can say why nothing turned up
+  const notes = [];
+  const tryIt = (name, p) => p.then((l) => { if (!l.length) notes.push(`${name}: nothing matching "${title}"`); return l; },
+    (e) => { notes.push(`${name}: ${e.message || 'failed'}`); return []; });
+  const jobs = [tryIt('Apple', itunes(kind, title, artist, year))];
+  if (kind === 'album') jobs.push(tryIt('Cover Art Archive', coverArtArchive(title, artist)));
   const all = (await Promise.all(jobs)).flat();
   const seen = new Set();
-  return all.filter((r) => (seen.has(r.url) ? false : seen.add(r.url)));
+  return { list: all.filter((r) => (seen.has(r.url) ? false : seen.add(r.url))), notes };
 }
 
 function route(req, res, json) {
@@ -173,7 +184,7 @@ function route(req, res, json) {
   if (req.method !== 'GET' || req.headers['x-player'] !== '1') return json(res, 403, { ok: false, error: 'Not allowed' });
   const fail = (e) => json(res, 502, { ok: false, error: e.message || 'Lookup failed' });
   if (u.pathname === '/lookup/search') return search(u.searchParams.get('title') || '', u.searchParams.get('artist') || '').then((r) => json(res, 200, { ok: true, list: r.list, note: r.note }), fail);
-  if (u.pathname === '/lookup/art') return findArt(u.searchParams.get('kind') || '', u.searchParams.get('title') || '', u.searchParams.get('artist') || '', u.searchParams.get('year') || '').then((list) => json(res, 200, { ok: true, list }), fail);
+  if (u.pathname === '/lookup/art') return findArt(u.searchParams.get('kind') || '', u.searchParams.get('title') || '', u.searchParams.get('artist') || '', u.searchParams.get('year') || '').then((r) => json(res, 200, { ok: true, list: r.list, notes: r.notes }), fail);
   if (u.pathname === '/lookup/detail') return detail(u.searchParams.get('mbid') || '').then((d) => json(res, 200, { ok: true, ...d }), fail);
   json(res, 404, { ok: false, error: 'Not found' });
 }

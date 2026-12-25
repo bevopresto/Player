@@ -1227,3 +1227,6 @@ body:is([data-view="home"],[data-view="movies"],[data-view="tv"]) .topbar .topri
 .mv-pics header .pv-find{margin:0 0 0 auto;align-self:center;padding:.3rem .8rem;font-size:.78rem}
 .mv-pics header .pv-find + .pv-small{margin-left:.6rem}
 .pv-src{position:absolute;right:5px;top:5px;padding:1px 6px;border-radius:6px;background:rgba(232,51,124,.9);color:#fff;font-size:10px;font-weight:600;pointer-events:none;max-width:calc(100% - 10px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pv-findmsg{margin:.2rem 0 .7rem;font-size:.84rem;color:var(--ink-2)}
+.pv-findmsg.bad{color:#d1495b}
+.pv-findmsg[hidden]{display:none}
