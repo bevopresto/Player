@@ -26,7 +26,7 @@ export function soundHtml() {
     <label class="mv-pick">Sound to <select class="mv-snd-dev"><option value="">PC speakers (usual)</option></select></label>
     <label class="mv-pick mv-snd-lag" hidden><span class="mv-snd-l">Sound lag</span><span class="mv-snd-in"><input class="mv-snd-delay" type="number" min="-5" max="15" step="0.1" inputmode="decimal"> <span>seconds</span></span></label>
     <label class="mv-pick mv-snd-boost" hidden title="Turns the centre speaker (voices) up in the stereo mix sent to the speaker. Takes effect next time you press play."><span class="mv-snd-l">Dialogue boost</span><span class="mv-snd-in"><input type="checkbox" class="mv-snd-boostbox"> <small class="mv-dim">clearer voices</small></span></label>
-    <p class="mv-dim mv-snd-note" hidden>Other places play ordinary stereo, not “untouched” HD sound. A network speaker starts a few seconds after you press play, while it fills up. If the lips are behind or ahead, nudge the number — it changes live while the film plays.</p>
+    <p class="mv-dim mv-snd-note" hidden>Network and AirPlay speakers play ordinary stereo, not “untouched” HD sound; an amplifier plugged into this computer can take it. A network speaker starts a few seconds after you press play, while it fills up. If the lips are behind or ahead, nudge the number — it changes live while the film plays.</p>
   </div>`;
 }
 
@@ -53,6 +53,7 @@ export async function wireSound(box, esc) {
       (list.pc.length ? `<optgroup label="Other outputs on this PC">${opts(list.pc)}</optgroup>` : '') +
       (keep && !known ? `<option value="${esc(keep)}">${esc(keep.startsWith('node:') ? 'Saved speaker' : keep)} (not found right now)</option>` : '');
     sel.value = keep;
+    lockPassthrough(box);
   };
   boostBox.checked = !!s.boost;
   boostBox.addEventListener('change', () => { s.boost = boostBox.checked; save(s); });
@@ -81,11 +82,15 @@ export async function wireSound(box, esc) {
   });
 }
 
-// While the sound goes somewhere other than the PC's usual speakers it is always decoded, so "HD sound untouched" is switched off.
+// "HD sound untouched" works on the PC's own outputs, including an amplifier on HDMI or optical. Network speakers and
+// virtual outputs (AirPlay and the like) only take decoded sound, so the button is switched off for those.
+export const VIRTUAL_OUT = /airplay|airfoil|airparrot|virtual|cable|voicemeeter|bluetooth|hands-free|steam streaming/i;
 export function lockPassthrough(box) {
-  const other = !!load().device;
+  const dev = load().device || '';
+  const sel = box.querySelector('.mv-snd-dev'), opt = sel && sel.selectedOptions[0];
+  const other = dev.startsWith('node:') || (!!dev && VIRTUAL_OUT.test(`${dev} ${opt ? opt.textContent : ''}`));
   box.querySelectorAll('.mv-play[data-mode="passthrough"]').forEach((b) => {
-    if (other) { b.disabled = true; b.title = 'Not available while the sound goes to another speaker'; }
+    if (other) { b.disabled = true; b.title = 'Not available on this speaker: it only takes decoded sound'; }
     else if (b.title.startsWith('Not available')) { b.removeAttribute('title'); b.disabled = false; }
   });
 }

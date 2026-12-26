@@ -147,7 +147,10 @@ class VideoPlayer {
 
   buildArgs(job, ipc) {
     const c = this.config;
-    const passthrough = job.mode === 'passthrough' && !job.audioDevice && !job.node; // other outputs can't take untouched HD sound
+    // Untouched HD sound works on the PC's own outputs (the usual one, or another such as an amplifier on HDMI);
+    // network speakers and virtual outputs (AirPlay and the like) only take ordinary decoded sound.
+    const virtualOut = /airplay|airfoil|airparrot|virtual|cable|voicemeeter|bluetooth|hands-free|steam streaming/i.test(String(job.audioDeviceName || job.audioDevice || ''));
+    const passthrough = job.mode === 'passthrough' && !job.node && !(job.audioDevice && virtualOut);
     const args = [
       '--no-config', '--ytdl=no', '--no-terminal', ...(job.win === 'corner' ? ['--ontop', '--autofit=30%x30%', '--geometry=99%:93%'] : job.win === 'window' ? ['--autofit=75%x75%'] : ['--fullscreen']), '--force-window=immediate',
       '--keep-open=no', '--save-position-on-quit=no', '--osd-level=1',
@@ -200,8 +203,10 @@ class VideoPlayer {
     if (passthrough) args.push(`--audio-spdif=${c.videoPassthrough || 'ac3,eac3,dts,dts-hd,truehd'}`);
     if (c.videoAudioDevice) args.push(`--audio-device=${c.videoAudioDevice}`);
     if (job.audioDevice) {
-      // another output (for example the Powernode through an AirPlay audio device): shared mode, and the sound is not passed through untouched
-      args.push(`--audio-device=${job.audioDevice}`, '--audio-exclusive=no');
+      // another output on this PC. An amplifier on HDMI or optical can take untouched HD sound (exclusive mode, so Windows
+      // leaves it alone); anything else plays decoded, shared with other apps. If the output turns the untouched
+      // sound down, the player falls back to decoding it.
+      args.push(`--audio-device=${job.audioDevice}`, `--audio-exclusive=${passthrough ? 'yes' : 'no'}`);
     }
     // The picture waits (paused) until the speaker is really playing. The picture is also kept to real time:
     // "display-resample" nudges the film's speed to fit the screen (about 0.1% fast on a 48 Hz screen), which the
@@ -321,6 +326,8 @@ class VideoPlayer {
       job.node = { host: nm[1], port: Number(nm[2]), name: known.name };
       job.mode = 'decoded';
     }
+    // the output's name (for example "NAD T758 (AMD High Definition Audio Device)"), to tell an amplifier from a virtual output
+    if (job.audioDevice) { try { const d = (await this.devices()).find((x) => x.id === job.audioDevice); job.audioDeviceName = d ? d.name : ''; } catch { job.audioDeviceName = ''; } }
     this.job = job;
     this.live = null;
     this.ontop = null;
