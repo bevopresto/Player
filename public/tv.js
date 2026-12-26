@@ -478,8 +478,8 @@ export function initTv({ root, esc, getApi, onBeforePlay, onEdited, musicBusy, o
         <p class="hm-kicker">${seasonName(e.season)} · Episode ${e.number}</p>
         <h3>${esc(e.title)}</h3>
         <p class="mv-dim">${esc(meta)}</p>
+        ${e.summary ? `<p class="mv-dim mv-summary tv-epsum">${esc(e.summary)}</p>` : ''}
         ${body}
-        <p class="mv-dim mv-summary">${esc(e.summary)}</p>
       </div></div>`;
     if (!v) return;
     const q = (s) => box.querySelector(s);

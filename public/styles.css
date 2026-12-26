@@ -1342,3 +1342,4 @@ body:is([data-view="home"],[data-view="movies"],[data-view="tv"]) .topbar .topri
 .mv-castbox .cr-arrow.next{right:-14px}
 @media (max-width:900px){.mv-film .mv-opts{grid-template-columns:1fr}}
 .mv-net{color:var(--ink-2)}
+.tv-epinfo .tv-epsum{margin:.7rem 0 1rem}
