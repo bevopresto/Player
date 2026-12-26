@@ -23,7 +23,7 @@ export function soundChoice() {
 
 export function soundHtml() {
   return `<div class="mv-snd">
-    <label class="mv-pick">Sound to <select class="mv-snd-dev"><option value="">PC speakers (usual)</option></select></label>
+    <label class="mv-pick">Sound to <select class="mv-snd-dev"><option value="">Usual output (as set in the computer’s sound settings)</option></select></label>
     <label class="mv-pick mv-snd-lag" hidden><span class="mv-snd-l">Sound lag</span><span class="mv-snd-in"><input class="mv-snd-delay" type="number" min="-5" max="15" step="0.1" inputmode="decimal"> <span>seconds</span></span></label>
     <label class="mv-pick mv-snd-boost" hidden title="Turns the centre speaker (voices) up in the stereo mix sent to the speaker. Takes effect next time you press play."><span class="mv-snd-l">Dialogue boost</span><span class="mv-snd-in"><input type="checkbox" class="mv-snd-boostbox"> <small class="mv-dim">clearer voices</small></span></label>
     <p class="mv-dim mv-snd-note" hidden>Network and AirPlay speakers play ordinary stereo, not “untouched” HD sound; an amplifier plugged into this computer can take it. A network speaker starts a few seconds after you press play, while it fills up. If the lips are behind or ahead, nudge the number — it changes live while the film plays.</p>
@@ -48,9 +48,9 @@ export async function wireSound(box, esc) {
     const keep = sel.value || s.device || '';
     const known = [...list.pc, ...list.nodes].some((d) => d.id === keep);
     const opts = (a) => a.map((d) => `<option value="${esc(d.id)}">${esc(d.name)}</option>`).join('');
-    sel.innerHTML = '<option value="">PC speakers (usual)</option>' +
+    sel.innerHTML = '<option value="">Usual output (as set in the computer’s sound settings)</option>' +
       `<optgroup label="Network speakers">${list.nodes.length ? opts(list.nodes) : '<option disabled>None found yet — open this list again in a moment</option>'}</optgroup>` +
-      (list.pc.length ? `<optgroup label="Other outputs on this PC">${opts(list.pc)}</optgroup>` : '') +
+      (list.pc.length ? `<optgroup label="Other outputs on this computer">${opts(list.pc)}</optgroup>` : '') +
       (keep && !known ? `<option value="${esc(keep)}">${esc(keep.startsWith('node:') ? 'Saved speaker' : keep)} (not found right now)</option>` : '');
     sel.value = keep;
     lockPassthrough(box);
