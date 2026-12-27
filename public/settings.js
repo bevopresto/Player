@@ -2,7 +2,7 @@
 // Most choices are remembered in this window's storage, as before; the art keys are saved by the helper.
 // Changing something sends a 'player:settings' event so open pages can react (for example, stop a trailer).
 import { continueLibs } from './plex.js';
-import { getWindowMode, setWindowMode } from './soundto.js';
+import { getWindowMode, setWindowMode, getSoundStart, setSoundStart, soundDevices } from './soundto.js';
 
 const get = (k, d) => { try { const v = localStorage.getItem(k); return v == null ? d : v; } catch { return d; } };
 const set = (k, v) => { try { localStorage.setItem(k, v); } catch { /* private window */ } };
@@ -25,6 +25,7 @@ export function initSettings({ getApi, getServer, esc, engineBox, signOutBtn, on
     </section>
     <section class="st-sec"><h3>Films and TV</h3>
       ${row('Film window', 'Where films and episodes open. In the player, F is full screen and T keeps it on top.', seg('win', [['full', 'Full screen'], ['corner', 'Corner'], ['window', 'Window']], getWindowMode()), 'wide')}
+      ${row('Film sound', 'Where films and episodes send their sound when you open them. You can still change it on each film’s page. If the chosen output isn’t found, Default is used.', '<select class="st-select st-sound"><option value="last">Last used</option><option value="">Default</option></select>', 'wide')}
       ${row('Live diagnostics', 'The details shown over a film while it plays.', seg('diag', [['full', 'Full'], ['compact', 'Compact'], ['off', 'Off']], get('player.diag', 'full')), 'wide')}
       ${row('Trailers', 'Play trailers on the banners and when you hover over a film.', sw('trailers', get('player.trailers', 'on') !== 'off'))}
       ${row('TV theme music', 'Play a show’s theme tune softly on its page.', sw('themeMusic', get('player.themeMusic', 'on') !== 'off'))}
@@ -70,6 +71,21 @@ export function initSettings({ getApi, getServer, esc, engineBox, signOutBtn, on
     }
     changed(name);
   }));
+  // film sound: where films start
+  const soundSel = $('.st-sound');
+  soundSel.addEventListener('change', () => { setSoundStart(soundSel.value); changed('soundStart'); });
+  async function fillSound() {
+    const cur = getSoundStart();
+    let list = { pc: [], nodes: [] };
+    try { list = await soundDevices(true); } catch { /* the two basic choices still work */ }
+    const opt = (d) => `<option value="${esc(d.id)}">${esc(d.name)}</option>`;
+    soundSel.innerHTML = '<option value="last">Last used</option><option value="">Default</option>' +
+      (list.nodes.length ? `<optgroup label="Network speakers">${list.nodes.map(opt).join('')}</optgroup>` : '') +
+      (list.pc.length ? `<optgroup label="Outputs on this computer">${list.pc.map(opt).join('')}</optgroup>` : '');
+    if (cur && cur !== 'last' && ![...list.pc, ...list.nodes].some((d) => d.id === cur)) soundSel.insertAdjacentHTML('beforeend', `<option value="${esc(cur)}">${esc(cur.startsWith('node:') ? 'Saved speaker' : cur)} (not found right now)</option>`);
+    soundSel.value = cur;
+  }
+
   // on/off switches
   const KEYS = { trailers: 'player.trailers', themeMusic: 'player.themeMusic', hideSmall: 'player.hideSmallPics' };
   body.querySelectorAll('.st-sw').forEach((s) => s.addEventListener('click', () => {
@@ -135,7 +151,7 @@ export function initSettings({ getApi, getServer, esc, engineBox, signOutBtn, on
   let lastFocus = null;
   function open() {
     $('.st-server').textContent = getServer() ? `Connected to ${getServer()}` : 'Not connected';
-    fillLibs(); fillKeys();
+    fillLibs(); fillKeys(); fillSound();
     const th = body.querySelector('[data-seg="theme"]'), cur = document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark';
     th.querySelectorAll('button').forEach((x) => x.setAttribute('aria-checked', String(x.dataset.v === cur)));
     lastFocus = document.activeElement;

@@ -1,7 +1,7 @@
 // "Sound to": choose where a film or episode's sound goes (for example the Powernode in the study), and how much to
 // hold the picture back so the lips still match. The choice is remembered, and so is the delay for each place.
 const KEY = 'player.videoSound';
-const load = () => { try { const v = JSON.parse(localStorage.getItem(KEY) || '{}'); return { device: v.device || '', delays: v.delays || {}, boost: !!v.boost, win: v.win || 'full' }; } catch { return { device: '', delays: {}, boost: false, win: 'full' }; } };
+const load = () => { try { const v = JSON.parse(localStorage.getItem(KEY) || '{}'); return { device: v.device || '', delays: v.delays || {}, boost: !!v.boost, win: v.win || 'full', start: typeof v.start === 'string' ? v.start : 'last' }; } catch { return { device: '', delays: {}, boost: false, win: 'full' }; } };
 const save = (s) => { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch { /* fine */ } };
 
 let devices = null, devicesAt = 0; // { pc: [{ id, name }], nodes: [{ id, name }] }, remembered for a few seconds only
@@ -9,6 +9,11 @@ function loadDevices(force = false) {
   if (devices && !force && Date.now() - devicesAt < 8000) return Promise.resolve(devices);
   return fetch('/video/devices').then((r) => r.json()).then((j) => { devicesAt = Date.now(); return (devices = { pc: j.devices || [], nodes: j.nodes || [], delays: j.delays || {} }); }).catch(() => devices || { pc: [], nodes: [] });
 }
+
+// Settings → "Film sound": where films start. 'last' (the last one used), '' (Default) or a particular output.
+export function getSoundStart() { return load().start; }
+export function setSoundStart(v) { const s = load(); s.start = v; save(s); }
+export function soundDevices(force) { return loadDevices(force); }
 
 // The film window choice (full screen / corner / normal), now set in Settings.
 export function getWindowMode() { return load().win || 'full'; }
@@ -23,7 +28,7 @@ export function soundChoice() {
 
 export function soundHtml() {
   return `<div class="mv-snd">
-    <label class="mv-pick">Sound to <select class="mv-snd-dev"><option value="">Usual output (as set in the computer’s sound settings)</option></select></label>
+    <label class="mv-pick">Sound to <select class="mv-snd-dev"><option value="">Default</option></select></label>
     <label class="mv-pick mv-snd-lag" hidden><span class="mv-snd-l">Sound lag</span><span class="mv-snd-in"><input class="mv-snd-delay" type="number" min="-5" max="15" step="0.1" inputmode="decimal"> <span>seconds</span></span></label>
     <label class="mv-pick mv-snd-boost" hidden title="Turns the centre speaker (voices) up in the stereo mix sent to the speaker. Takes effect next time you press play."><span class="mv-snd-l">Dialogue boost</span><span class="mv-snd-in"><input type="checkbox" class="mv-snd-boostbox"> <small class="mv-dim">clearer voices</small></span></label>
     <p class="mv-dim mv-snd-note" hidden>Network and AirPlay speakers play ordinary stereo, not “untouched” HD sound; an amplifier plugged into this computer can take it. A network speaker starts a few seconds after you press play, while it fills up. If the lips are behind or ahead, nudge the number — it changes live while the film plays.</p>
@@ -44,11 +49,19 @@ export async function wireSound(box, esc) {
     lockPassthrough(box);
     if (on) inp.value = String(Number(s.delays[sel.value]) || 0);
   };
+  let first_ = true;
   const fill = (list) => {
-    const keep = sel.value || s.device || '';
-    const known = [...list.pc, ...list.nodes].some((d) => d.id === keep);
+    const all = [...list.pc, ...list.nodes];
+    let keep = sel.value || s.device || '';
+    if (first_) {   // when the page opens: start where Settings says, and fall back to Default if that output isn't there now
+      first_ = false;
+      keep = s.start === 'last' ? (s.device || '') : s.start;
+      if (keep && all.length && !all.some((d) => d.id === keep)) keep = '';   // (an empty list means the helper couldn't look: leave it)
+      if (s.device !== keep) { s.device = keep; save(s); }
+    }
+    const known = all.some((d) => d.id === keep);
     const opts = (a) => a.map((d) => `<option value="${esc(d.id)}">${esc(d.name)}</option>`).join('');
-    sel.innerHTML = '<option value="">Usual output (as set in the computer’s sound settings)</option>' +
+    sel.innerHTML = '<option value="">Default</option>' +
       `<optgroup label="Network speakers">${list.nodes.length ? opts(list.nodes) : '<option disabled>None found yet — open this list again in a moment</option>'}</optgroup>` +
       (list.pc.length ? `<optgroup label="Other outputs on this computer">${opts(list.pc)}</optgroup>` : '') +
       (keep && !known ? `<option value="${esc(keep)}">${esc(keep.startsWith('node:') ? 'Saved speaker' : keep)} (not found right now)</option>` : '');

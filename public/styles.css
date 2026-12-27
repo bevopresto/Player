@@ -1343,3 +1343,4 @@ body:is([data-view="home"],[data-view="movies"],[data-view="tv"]) .topbar .topri
 @media (max-width:900px){.mv-film .mv-opts{grid-template-columns:1fr}}
 .mv-net{color:var(--ink-2)}
 .tv-epinfo .tv-epsum{margin:.7rem 0 1rem}
+.st-select{width:100%;height:38px;padding:0 .8rem;border:1px solid var(--hair);border-radius:10px;background:var(--ground);color:var(--ink);font:inherit;font-size:.88rem}

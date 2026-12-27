@@ -327,7 +327,12 @@ class VideoPlayer {
       job.mode = 'decoded';
     }
     // the output's name (for example "NAD T758 (AMD High Definition Audio Device)"), to tell an amplifier from a virtual output
-    if (job.audioDevice) { try { const d = (await this.devices()).find((x) => x.id === job.audioDevice); job.audioDeviceName = d ? d.name : ''; } catch { job.audioDeviceName = ''; } }
+    // An output that has gone (unplugged, renamed) falls back to Default rather than failing.
+    if (job.audioDevice) {
+      let list = []; try { list = await this.devices(); } catch { /* keep it */ }
+      const d = list.find((x) => x.id === job.audioDevice);
+      if (!d && list.length) { job.audioDevice = ''; job.sound = ''; } else job.audioDeviceName = d ? d.name : '';
+    }
     this.job = job;
     this.live = null;
     this.ontop = null;
