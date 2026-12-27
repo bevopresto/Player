@@ -197,7 +197,9 @@ async function tmdb(kind, pic, title, year, ids, key) {
   const id = await tmdbId(kind, title, year, ids, key);
   if (!id) return [];
   const j = await getJson(`${TMDB}/3/${type}/${id}/images?api_key=${k}&include_image_language=en,null`);
-  const list = ((j && (pic === 'art' ? j.backdrops : j.posters)) || []);
+  // English or no writing only (asked for above); banners put the ones with no writing first, posters put English first
+  const rank = (im) => (im.iso_639_1 ? (pic === 'art' ? 1 : 0) : (pic === 'art' ? 0 : 1));
+  const list = ((j && (pic === 'art' ? j.backdrops : j.posters)) || []).filter((im) => !im.iso_639_1 || im.iso_639_1 === 'en').sort((a, b) => rank(a) - rank(b));
   return list.map((im) => ({
     url: `${TMDB_IMG}/original${im.file_path}`, thumb: `${TMDB_IMG}/${pic === 'art' ? 'w780' : 'w342'}${im.file_path}`,
     w: im.width || 0, h: im.height || 0, source: 'TMDB',
@@ -216,10 +218,14 @@ async function fanart(kind, pic, ids, key) {
   for (const g of groups) for (const im of ((j && j[g]) || [])) {
     const url = String(im.url || '').replace(/^http:/, 'https:');
     if (!url) continue;
+    const lang = String(im.lang || '').toLowerCase();
+    if (lang && lang !== 'en' && lang !== '00') continue;   // English or no writing only
     out.push({ url, thumb: url.replace('/fanart/', '/preview/'), w: pic === 'art' ? 1920 : 1000, h: pic === 'art' ? 1080 : 1426, source: 'fanart.tv',
       label: [im.lang && im.lang !== '00' ? im.lang.toUpperCase() : 'No text', im.likes ? `${im.likes} likes` : ''].filter(Boolean).join(' · ') });
   }
-  return out.slice(0, 30);
+  // banners: pictures with no writing first; posters: English first
+  const rank = (x) => (x.label.startsWith('No text') ? (pic === 'art' ? 0 : 1) : (pic === 'art' ? 1 : 0));
+  return out.sort((a, b) => rank(a) - rank(b)).slice(0, 30);
 }
 
 async function findArt(kind, title, artist, year, opts = {}) {
