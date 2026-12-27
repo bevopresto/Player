@@ -191,7 +191,7 @@ class VideoPlayer {
     try {
       const oscFile = path.join(this.root, 'osc.lua');
       if (c.videoControls !== false && fs.existsSync(oscFile)) {
-        args.push(`--script=${oscFile}`, '--osc=no', '--osd-bar=no', '--cursor-autohide=2500', '--cursor-autohide-fs-only=no', `--force-media-title=${job.title || ''}`);
+        args.push(`--script=${oscFile}`, `--script-opts-append=osc-back=${job.kind === 'episode' ? 'TV Shows' : 'Movies'}`, '--osc=no', '--osd-bar=no', '--cursor-autohide=2500', '--cursor-autohide-fs-only=no', `--force-media-title=${job.title || ''}`);
       }
     } catch { /* the stock controls still work */ }
     // Tell Windows to give the film's player first call on the processor ("high", not the risky "realtime").
@@ -283,7 +283,7 @@ class VideoPlayer {
     try { return await this.start(opts); } finally { this.starting = false; }
   }
 
-  async start({ partKey, title, start, mode, fps, diag, aid, sid, ratingKey, duration, audioDevice, audioDelay, dialogueBoost, window: winMode, crop }) {
+  async start({ partKey, title, start, mode, fps, diag, aid, sid, ratingKey, duration, audioDevice, audioDelay, dialogueBoost, window: winMode, crop, kind }) {
     this.error = '';
     if (!this.engine.available()) throw new Error('mpv was not found. Check "mpvPath" in config.json.');
     if (typeof partKey !== 'string' || !/^\/library\/parts\/\d+\/\d+\/file\.[A-Za-z0-9]+$/.test(partKey)) throw new Error('That is not a Plex file');
@@ -297,6 +297,7 @@ class VideoPlayer {
     }
 
     const job = {
+      kind: kind === 'episode' ? 'episode' : 'film',   // for the back button's label in the player
       title: String(title || 'Film').replace(/[\r\n]+/g, ' ').slice(0, 120),
       mode: mode === 'decoded' ? 'decoded' : 'passthrough',
       start: Number(start) > 0 ? Number(start) : 0,

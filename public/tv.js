@@ -511,7 +511,7 @@ export function initTv({ root, esc, getApi, onBeforePlay, onEdited, musicBusy, o
       const r = await post('/video/play', {
         partKey: v.partKey, title, mode, fps: v.fps, diag: (() => { try { return localStorage.getItem('player.diag') || 'full'; } catch { return 'full'; } })(),
         start: canResume && pickFrom === 'resume' ? e.resumeAt : 0,
-        aid: v.audio.length ? pickAid : 0, sid: pickSid, ratingKey: e.id, duration: e.duration, ...soundChoice(), crop: cropValue(box),
+        aid: v.audio.length ? pickAid : 0, sid: pickSid, ratingKey: e.id, kind: 'episode', duration: e.duration, ...soundChoice(), crop: cropValue(box),
       });
       if (!r.ok) { hideLaunch(); playErr = `Couldn't start: ${r.error || 'unknown problem'}`; if (live) live.innerHTML = `<p class="mv-err">${esc(playErr)}</p>`; }
     } catch (err) {

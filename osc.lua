@@ -257,15 +257,17 @@ local function render()
   gradient(out, -400, math.floor(120 * s), 0x48, math.floor(38 * s))
   gradient(out, math.floor(H - 260 * s), H + 400, 0x40, math.floor(48 * s))
 
-  -- Back to Player (closes the film)
+  -- Back to Player (closes the film). The label says where you go back to: Movies, or TV Shows for an episode.
   do
     local cx, cy = mx + 6 * s, 74 * s
     local hov
-    hit(mx - 18 * s, cy - 32 * s, mx + 250 * s, cy + 32 * s, 'back', function() mp.command('quit') end)
+    local label = mp.get_opt('osc-back') or 'Movies'
+    local bw = 160 + 18 * #label
+    hit(mx - 18 * s, cy - 32 * s, mx + (bw - 18) * s, cy + 32 * s, 'back', function() mp.command('quit') end)
     hov = hovering('back')
-    if hov then out[#out + 1] = shape({ facing(rrect(mx - 18 * s, cy - 32 * s, 268 * s, 64 * s, 32 * s), true) }, C.white, 0xE0) end
+    if hov then out[#out + 1] = shape({ facing(rrect(mx - 18 * s, cy - 32 * s, bw * s, 64 * s, 32 * s), true) }, C.white, 0xE0) end
     out[#out + 1] = shape(ICON.back(cx, cy, 13 * s), C.white, 0)
-    out[#out + 1] = text(mx + 42 * s, cy, 'Movies', math.floor(30 * s), C.white, 4, true)
+    out[#out + 1] = text(mx + 42 * s, cy, label, math.floor(30 * s), C.white, 4, true)
   end
 
   -- progress bar
