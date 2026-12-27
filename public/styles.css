@@ -1395,3 +1395,11 @@ body:is([data-view="home"],[data-view="movies"],[data-view="tv"]) .topbar .nav-i
 .cr-row.grabbing{cursor:grabbing;scroll-behavior:auto}
 .cr-row.grabbing .cr-p{pointer-events:none}
 .cr-row.grabbing,.cr-row.gliding{scroll-snap-type:none}
+
+/* ---------- page-by-page browsing for Movies and TV Shows (Settings → Browsing) ---------- */
+.pgd{display:none;margin-top:.4rem}
+.is-paged .mv-grid{display:none!important}
+.is-paged .mv-grid:not([hidden]) + .pgd{display:block}
+.pgd-view{position:relative;overflow:hidden;overflow-y:visible;overflow-x:clip;padding-top:10px;margin-top:-10px;box-sizing:content-box}
+.pgd-pg{position:absolute;inset:10px 0 auto 0;display:grid;align-content:start}
+.pgd-rail{margin-top:1.4rem}

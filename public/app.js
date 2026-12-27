@@ -9,6 +9,7 @@ import { initTv } from './tv.js';
 import { initHome } from './home.js';
 import { createMiniPlayer } from './mini.js';
 import { initSettings } from './settings.js';
+import { getLayout } from './pagedgrid.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 // Motion. This is your own app, so its movement (cover tilt, sliding pages, flying covers) is ON by default, even when
@@ -267,6 +268,23 @@ let layoutDirty = false;
 const warm = [];       // images fetched ahead so the next page arrives ready
 
 const pageCount = () => Math.max(1, Math.ceil(shown.length / L.per));
+const musicScroll = () => getLayout('music') === 'scroll';
+
+// In "Scroll" mode the covers load as albums come near the screen and are let go when far away, so memory stays small.
+let coverWatch = null;
+function watchCovers() {
+  if (coverWatch) coverWatch.disconnect();
+  coverWatch = new IntersectionObserver((entries) => {
+    const near = [];
+    for (const en of entries) {
+      const c = cards.get(en.target.dataset.id) || artistCards.get(en.target.dataset.id);
+      if (!c) continue;
+      if (en.isIntersecting) { loadCard(c); near.push(c); } else unloadCard(c);
+    }
+    if (near.length) paintFormats(near);
+  }, { rootMargin: '1200px 0px' });
+  if (pageEl) pageEl.querySelectorAll('.album').forEach((n) => coverWatch.observe(n));
+}
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /* ---------- format pills ---------- */
@@ -683,6 +701,20 @@ function measure() {
   const w = lib.width;
   if (w <= 0) return false;
   const s = SIZES[size];
+  if (musicScroll()) {
+    // Settings → Browsing → Music: "Scroll" — every album in one tall grid, scrolled up and down
+    const cols = Math.max(1, Math.floor((w + s.gx) / (s.min + s.gx)));
+    const cw = (w - (cols - 1) * s.gx) / cols, ch = cw + s.cap;
+    const rows = Math.max(1, Math.ceil(shown.length / cols));
+    L = { cols, rows, per: Math.max(1, shown.length), w, gx: s.gx, cw, ch, gy: s.gy };
+    const st = el.grid.style;
+    st.setProperty('--cols', cols); st.setProperty('--ch', ch.toFixed(1) + 'px'); st.setProperty('--cw', cw.toFixed(1) + 'px');
+    st.setProperty('--gx', s.gx + 'px'); st.setProperty('--gy', s.gy + 'px');
+    st.setProperty('--padl', (lib.left - pr.left).toFixed(1) + 'px'); st.setProperty('--w', w.toFixed(1) + 'px');
+    st.height = (rows * ch + (rows - 1) * s.gy).toFixed(1) + 'px';
+    el.grid.dataset.size = size;
+    return true;
+  }
   const top = pr.top + window.scrollY;
   const avail = window.innerHeight - top - RAIL_H - RESERVE;
   let rows = 1;
@@ -836,17 +868,18 @@ function relayout(anchor = 0, { fade = false } = {}) {
   page = Math.min(pageCount() - 1, Math.max(0, Math.floor(anchor / L.per)));
   pageEl = buildPage(page);
   el.grid.appendChild(pageEl);
-  pageCards(page).forEach(loadCard);
-  paintFormats(pageCards(page));
+  if (musicScroll()) watchCovers(); else { pageCards(page).forEach(loadCard); paintFormats(pageCards(page)); }
+  el.grid.classList.toggle('scrolling-grid', musicScroll());
   if (fade && !reduce) pageEl.animate([{ opacity: 0, transform: 'scale(.985)' }, { opacity: 1, transform: 'none' }], { duration: 380, easing: 'cubic-bezier(.2,.8,.2,1)' });
-  el.rail.parentElement.hidden = !shown.length; // show the strip before measuring it
+  el.rail.parentElement.hidden = !shown.length || musicScroll(); // show the strip before measuring it
+  paintMusicAZ();
   buildRail();
   paintPager();
   setTimeout(() => { prefetch(page + 1); prefetch(page - 1); }, 250);
 }
 
 async function goTo(target, { instant = false, from = null } = {}) {
-  if (view !== 'library' || opening || !pageEl) return;
+  if (view !== 'library' || opening || !pageEl || musicScroll()) return;
   target = Math.max(0, Math.min(pageCount() - 1, target));
   if (sliding) { pendingPage = target; return; }
   if (target === page) return;
@@ -943,7 +976,7 @@ function paintPager(showing = page) {
   const n = pageCount(), total = shown.length;
   const a = showing * L.per + 1, b = Math.min(total, (showing + 1) * L.per);
   $('#total').textContent = !gc.size ? '' : shown.length.toLocaleString();
-  el.count.textContent = !gc.size ? '' : total ? `${a.toLocaleString()}–${b.toLocaleString()} of ${total.toLocaleString()}` : '0 albums';
+  el.count.textContent = !gc.size ? '' : !total ? '0 albums' : musicScroll() ? '' : `${a.toLocaleString()}–${b.toLocaleString()} of ${total.toLocaleString()}`;
   el.pgPrev.disabled = showing <= 0;
   el.pgNext.disabled = showing >= n - 1;
   const tw = thumbW();
@@ -1000,7 +1033,7 @@ el.sizes.addEventListener('click', (e) => {
 /* moving between pages: wheel, trackpad, touch, keys */
 let wheelAcc = 0, wheelLock = false, wheelTimer = 0;
 el.library.addEventListener('wheel', (e) => {
-  if (view !== 'library' || e.ctrlKey || e.target.closest('input, .tray')) return; // the filter tray scrolls itself
+  if (view !== 'library' || e.ctrlKey || e.target.closest('input, .tray') || musicScroll()) return; // the filter tray scrolls itself; in Scroll mode the page scrolls normally
   const horiz = Math.abs(e.deltaX) > Math.abs(e.deltaY);
   // Over the albums and the strip, the wheel always moves through the albums. Elsewhere a tall page can still scroll.
   if (!horiz && !e.target.closest('.pager, .railrow') && document.documentElement.scrollHeight > window.innerHeight + 4) return;
@@ -2393,7 +2426,7 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && view === 'library' && scope && !trayOpen && !e.target.closest('input')) { clearScope(); return; }
   if (e.key === 'Escape' && view === 'artist') { closeArtist(); return; }
   if (e.key === 'Escape' && view === 'detail') closeAlbum();
-  if (view === 'library' && !trayOpen && !e.target.closest('input, textarea, [role="slider"]') && !e.altKey && !e.ctrlKey && !e.metaKey) {
+  if (view === 'library' && !musicScroll() && !trayOpen && !e.target.closest('input, textarea, [role="slider"]') && !e.altKey && !e.ctrlKey && !e.metaKey) {
     if (e.key === 'ArrowRight' || e.key === 'PageDown') { e.preventDefault(); stepBy(1); }
     else if (e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); stepBy(-1); }
     else if (e.key === 'Home') { e.preventDefault(); goTo(0); }
@@ -2889,3 +2922,53 @@ for (const nav of document.querySelectorAll('.topbar .nav')) {
   }, { passive: true });
   document.addEventListener('pointerleave', () => { if (hero) { hero.style.setProperty('--bx', '0'); hero.style.setProperty('--by', '0'); hero = null; } });
 })();
+
+/* ---------- Music in "Scroll" mode: the pink A–Z strip down the side, like Movies ---------- */
+const musicAZ = document.createElement('nav');
+musicAZ.className = 'mv-az music-az'; musicAZ.hidden = true; musicAZ.setAttribute('aria-label', 'Jump to letter');
+el.library.appendChild(musicAZ);
+let mazFirst = new Map();
+function paintMusicAZ() {
+  const labels = shown.map(railLabel);
+  const ok = musicScroll() && shown.length > 40 && labels.every((x) => String(x).length <= 1);
+  musicAZ.hidden = !ok;
+  if (!ok) return;
+  mazFirst = new Map();
+  labels.forEach((x, i) => { if (!mazFirst.has(x)) mazFirst.set(x, i); });
+  musicAZ.innerHTML = [...mazFirst.keys()].map((x) => `<button type="button" data-l="${esc(x)}">${esc(x)}</button>`).join('') + '<i class="az-thumb" aria-hidden="true"></i>';
+  mazWatch();
+}
+const rowY = (i) => { const r = el.grid.getBoundingClientRect(); return r.top + window.scrollY + Math.floor(i / L.cols) * (L.ch + L.gy); };
+const idxAtY = (y) => { const r = el.grid.getBoundingClientRect(); return Math.max(0, Math.min(shown.length - 1, Math.floor(Math.max(0, y - r.top) / (L.ch + L.gy)) * L.cols)); };
+musicAZ.addEventListener('click', (e) => {
+  const b = e.target.closest('button[data-l]'); if (!b || !L) return;
+  const i = mazFirst.get(b.dataset.l); if (i == null) return;
+  window.scrollTo({ top: rowY(i) - 110, behavior: reduce ? 'auto' : 'smooth' });
+});
+let mazRaf = 0;
+function mazWatch() {
+  if (musicAZ.hidden || mazRaf || !L) return;
+  mazRaf = requestAnimationFrame(() => {
+    mazRaf = 0;
+    const a = railLabel(shown[idxAtY(170)] || shown[0]), z = railLabel(shown[idxAtY(window.innerHeight - 80)] || shown[0]);
+    const ba = musicAZ.querySelector(`button[data-l="${CSS.escape(a)}"]`), bz = musicAZ.querySelector(`button[data-l="${CSS.escape(z)}"]`) || ba;
+    musicAZ.querySelectorAll('button.on').forEach((x) => x.classList.toggle('on', x === ba));
+    if (ba) ba.classList.add('on');
+    const th = musicAZ.querySelector('.az-thumb');
+    if (th && ba) { th.style.top = ba.offsetTop + 'px'; th.style.height = Math.max(ba.offsetHeight, bz.offsetTop + bz.offsetHeight - ba.offsetTop) + 'px'; th.style.opacity = '1'; }
+  });
+}
+window.addEventListener('scroll', mazWatch, { passive: true });
+// the Dock swell, as on Movies
+let mdRaf = 0, mdY = null;
+const mdPaint = () => { mdRaf = 0; for (const b of musicAZ.querySelectorAll('button')) { let s = 1; if (mdY != null) { const r = b.getBoundingClientRect(); const d = Math.abs(mdY - (r.top + r.height / 2)); s = 1 + 0.85 * Math.max(0, 1 - d / 64) ** 2; } b.style.setProperty('--az', s.toFixed(3)); } };
+musicAZ.addEventListener('pointermove', (e) => { musicAZ.style.setProperty('--hy', (e.clientY - musicAZ.getBoundingClientRect().top) + 'px'); if (e.pointerType !== 'mouse' || reduce) return; mdY = e.clientY; if (!mdRaf) mdRaf = requestAnimationFrame(mdPaint); });
+musicAZ.addEventListener('pointerleave', () => { mdY = null; if (!mdRaf) mdRaf = requestAnimationFrame(mdPaint); });
+// switching Browsing in Settings redraws the albums in the new layout, keeping roughly your place
+window.addEventListener('player:settings', (e) => {
+  if (!e.detail || e.detail.key !== 'layout') return;
+  const anchor = musicScroll() ? page * (L ? L.per : 0) : (L ? idxAtY(170) : 0);
+  if (!musicScroll() && coverWatch) { coverWatch.disconnect(); coverWatch = null; }
+  relayout(anchor);
+  if (musicScroll() && L && anchor) requestAnimationFrame(() => window.scrollTo(0, rowY(anchor) - 110));
+});

@@ -1,5 +1,6 @@
 import { cropHtml, wireCrop, cropValue } from './crop.js';
 import { castHtml, wireCast } from './castrow.js';
+import { createPager, getLayout } from './pagedgrid.js';
 import { certHtml, scoresHtml } from './filmmeta.js';
 import { createTheme } from './theme.js';
 // The TV pages.
@@ -135,7 +136,7 @@ export function initTv({ root, esc, getApi, onBeforePlay, onEdited, musicBusy, o
   find.addEventListener('input', () => draw());
   const zoom = $('.mv-zoom input');
   zoom.value = String(tile);
-  zoom.addEventListener('input', () => { tile = Number(zoom.value) || 170; grid.style.setProperty('--mvmin', tile + 'px'); drawDeck(); try { localStorage.setItem('player.movieTile', String(tile)); } catch { /* fine */ } });
+  zoom.addEventListener('input', () => { tile = Number(zoom.value) || 170; grid.style.setProperty('--mvmin', tile + 'px'); drawDeck(); if (paged()) pager.relayout(); try { localStorage.setItem('player.movieTile', String(tile)); } catch { /* fine */ } });
   zoom.addEventListener('change', () => { if (bucket() !== drawnBucket) draw(); });
   function syncTile() {
     let v = tile;
@@ -219,7 +220,10 @@ export function initTv({ root, esc, getApi, onBeforePlay, onEdited, musicBusy, o
     const dir = sortDown == null ? SORTS[sortKey].dir : sortDown;
     const key = { added: (s) => s.added, played: (s) => s.lastViewed, year: (s) => s.year }[sortKey];
     list = [...list].sort(key ? (a, b) => (dir * (key(a) - key(b))) || byTitle(a, b) : (a, b) => dir * byTitle(a, b));
-    grid.innerHTML = list.map(cardOf).join('');
+    root.classList.toggle('is-paged', paged());
+    if (paged()) { grid.innerHTML = ''; pager.set(list, draw.sig === [lib, q, sortKey, sortDown].join('|')); }
+    else grid.innerHTML = list.map(cardOf).join('');
+    draw.sig = [lib, q, sortKey, sortDown].join('|');
     deckItems = !q ? [...list].filter((s) => s.added).sort((a, b) => b.added - a.added).slice(0, 14) : [];
     drawDeck();
     syncBanner(list);
@@ -229,6 +233,19 @@ export function initTv({ root, esc, getApi, onBeforePlay, onEdited, musicBusy, o
     const c = e.target.closest('.mv-card');
     if (c) openShow(c.dataset.id);
   });
+
+  // Settings → Browsing → TV Shows: "Pages" shows the shows page by page, side to side, like Music.
+  const paged = () => getLayout('tv') === 'pages';
+  const showLetter = (s) => { const ch = String(s.title || '').replace(/^the\s+/i, '').trim().normalize('NFD').charAt(0).toUpperCase(); return /[A-Z]/.test(ch) ? ch : '#'; };
+  const pager = createPager({ cardHtml: (s) => cardOf(s), letterOf: (s) => (sortKey === 'title' ? showLetter(s) : ''), tileMin: () => tile });
+  grid.after(pager.el);
+  pager.el.addEventListener('click', (e) => { const c = e.target.closest('.mv-card'); if (c) openShow(c.dataset.id); });
+  pager.el.addEventListener('pointerover', (e) => {
+    if (e.pointerType !== 'mouse') return;
+    const c = e.target.closest('.mv-card'); if (!c) return;
+    clearTimeout(pointTimer); pointTimer = setTimeout(() => point(c.dataset.id), 130);
+  });
+  window.addEventListener('player:settings', (e) => { if (e.detail && e.detail.key === 'layout' && shows) draw(); });
 
   /* ---------- the same tilt as the film tiles ---------- */
   const TILT = 5;
@@ -631,6 +648,7 @@ export function initTv({ root, esc, getApi, onBeforePlay, onEdited, musicBusy, o
     show() {
       if (current) { returnTo = null; close(); } // coming in from the menu always starts at the list of shows
       syncTile(); load(); drawDeck(); banner.measure();
+      requestAnimationFrame(() => pager.redrawIfNeeded());
     },
     // Open one show's page (used by Home). `back` runs when the person leaves with Back.
     async openShow(id, episodeId, back) { returnTo = back || null; await openShow(id, episodeId); },

@@ -1,5 +1,6 @@
 import { cropHtml, wireCrop, cropValue } from './crop.js';
 import { castHtml, wireCast } from './castrow.js';
+import { createPager, getLayout } from './pagedgrid.js';
 import { certHtml, scoresHtml } from './filmmeta.js';
 import { soundHtml, wireSound, soundChoice, lockPassthrough } from './soundto.js';
 import { openEditor } from './editor.js';
@@ -341,6 +342,7 @@ export function initMovies({ root, esc, getApi, onBeforePlay, onEdited, onPerson
     tile = Number(zoom.value) || 170;
     grid.style.setProperty('--mvmin', tile + 'px');
     drawDeck();
+    if (paged()) pager.relayout();
     try { localStorage.setItem('player.movieTile', String(tile)); } catch { /* fine */ }
   });
   zoom.addEventListener('change', () => { if (bucket() !== drawnBucket) draw(); });
@@ -399,7 +401,7 @@ export function initMovies({ root, esc, getApi, onBeforePlay, onEdited, onPerson
   let azFirst = new Map(), azOf = new Map();
   function paintAZ() {
     const byTitle = lib !== COL && sortKey === 'title' && !find.value.trim() && fullList.length > 40;
-    az.hidden = !byTitle || grid.hidden || !!(typeof current !== 'undefined' && current);
+    az.hidden = !byTitle || grid.hidden || paged() || !!(typeof current !== 'undefined' && current);
     if (!byTitle) return;
     azFirst = new Map(); azOf = new Map();
     fullList.forEach((f, i) => { const L = letterOf(f); azOf.set(f.id, L); if (!azFirst.has(L)) azFirst.set(L, i); });
@@ -487,6 +489,14 @@ export function initMovies({ root, esc, getApi, onBeforePlay, onEdited, onPerson
   });
   hover.attach(grid);
 
+  // Settings → Browsing → Movies: "Pages" shows the films page by page, side to side, like Music.
+  const paged = () => getLayout('movies') === 'pages';
+  const pager = createPager({ cardHtml: (f) => cardOf(f), letterOf: (f) => (sortKey === 'title' ? letterOf(f) : ''), tileMin: () => tile });
+  grid.after(pager.el);
+  hover.attach(pager.el);
+  pager.el.addEventListener('click', (e) => { const b = e.target.closest('.mv-card'); if (b) open(b.dataset.id, b); });
+  window.addEventListener('player:settings', (e) => { if (e.detail && e.detail.key === 'layout' && films) draw(); });
+
   const cardOf = (f) => {
       const best = f.versions[0];
       const tag = best ? (resTier(f) === 'sd' ? '' : TIER_LABEL[resTier(f)]) : '';
@@ -544,10 +554,14 @@ export function initMovies({ root, esc, getApi, onBeforePlay, onEdited, onPerson
     }
     // Only part of a big list is drawn at once; more is added as you scroll towards the bottom.
     const sig = [lib, res, hdr, q, sortKey, sortDown].join('|');
+    const sameSig = sig === drawSig;
     if (sig !== drawSig) { drawSig = sig; shownCount = PAGE; }
     shownCount = Math.min(Math.max(shownCount, PAGE), Math.max(list.length, PAGE));
+    const keepPlace = sameSig;
     fullList = list;
-    grid.innerHTML = list.slice(0, shownCount).map(cardOf).join('');
+    root.classList.toggle('is-paged', paged());
+    if (paged()) { grid.innerHTML = ''; pager.set(list, keepPlace); }
+    else grid.innerHTML = list.slice(0, shownCount).map(cardOf).join('');
     deckItems = (!q && res === 'all' && hdr === 'all') ? [...list].filter((f) => f.added).sort((a, b) => b.added - a.added).slice(0, 14) : [];
     drawDeck();
     syncBanner(list);
@@ -568,7 +582,7 @@ export function initMovies({ root, esc, getApi, onBeforePlay, onEdited, onPerson
   // The poster flies from its tile into the film page (and back again on Back), using the browser's view transitions.
   const canFly = () => !!document.startViewTransition && !calm;
   const tileOf = (id) => {
-    for (const c of [...grid.querySelectorAll(`.mv-card[data-id="${CSS.escape(String(id))}"]`), ...deckRow.querySelectorAll(`.mv-card[data-id="${CSS.escape(String(id))}"]`)]) {
+    for (const c of [...grid.querySelectorAll(`.mv-card[data-id="${CSS.escape(String(id))}"]`), ...pager.el.querySelectorAll(`.mv-card[data-id="${CSS.escape(String(id))}"]`), ...deckRow.querySelectorAll(`.mv-card[data-id="${CSS.escape(String(id))}"]`)]) {
       const r = c.getBoundingClientRect();
       if (r.width && r.bottom > 0 && r.top < innerHeight && r.right > 0 && r.left < innerWidth) return c;   // only from a tile you can see
     }
@@ -857,7 +871,7 @@ export function initMovies({ root, esc, getApi, onBeforePlay, onEdited, onPerson
   function stopPolling() { clearInterval(poll); poll = null; }
 
   return {
-    show() { syncTile(); load(); drawDeck(); banner.measure(); if (current) startPolling(); },
+    show() { syncTile(); load(); drawDeck(); banner.measure(); if (current) startPolling(); requestAnimationFrame(() => pager.redrawIfNeeded()); },
     // Open one film's page (used by Home). `back` runs when the person leaves the page with Back.
     async openFilm(id, back) {
       returnTo = back || null;

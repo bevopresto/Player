@@ -2,6 +2,7 @@
 // Most choices are remembered in this window's storage, as before; the art keys are saved by the helper.
 // Changing something sends a 'player:settings' event so open pages can react (for example, stop a trailer).
 import { continueLibs } from './plex.js';
+import { getLayout, setLayout } from './pagedgrid.js';
 import { getWindowMode, setWindowMode, getSoundStart, setSoundStart, soundDevices } from './soundto.js';
 
 const get = (k, d) => { try { const v = localStorage.getItem(k); return v == null ? d : v; } catch { return d; } };
@@ -22,6 +23,12 @@ export function initSettings({ getApi, getServer, esc, engineBox, signOutBtn, on
   body.innerHTML = `
     <section class="st-sec" data-sec="plex"><h3>Plex</h3>
       ${row('Server', '<span class="st-server"></span>', '<span class="st-signout"></span>')}
+    </section>
+    <section class="st-sec"><h3>Browsing</h3>
+      <p class="st-note">Pages moves through a library side to side, a screenful at a time, with the letter bar underneath. Scroll runs it down the page, with the letters down the side.</p>
+      ${row('Music', '', seg('layout-music', [['pages', 'Pages'], ['scroll', 'Scroll']], getLayout('music')))}
+      ${row('Movies', '', seg('layout-movies', [['pages', 'Pages'], ['scroll', 'Scroll']], getLayout('movies')))}
+      ${row('TV Shows', '', seg('layout-tv', [['pages', 'Pages'], ['scroll', 'Scroll']], getLayout('tv')))}
     </section>
     <section class="st-sec"><h3>Films and TV</h3>
       ${row('Film window', 'Where films and episodes open. In the player, F is full screen and T keeps it on top.', seg('win', [['full', 'Full screen'], ['corner', 'Corner'], ['window', 'Window']], getWindowMode()), 'wide')}
@@ -63,6 +70,7 @@ export function initSettings({ getApi, getServer, esc, engineBox, signOutBtn, on
     const b = e.target.closest('button[data-v]'); if (!b) return;
     g.querySelectorAll('button').forEach((x) => x.setAttribute('aria-checked', String(x === b)));
     const v = b.dataset.v, name = g.dataset.seg;
+    if (name.startsWith('layout-')) { setLayout(name.slice(7), v); changed('layout'); return; }
     if (name === 'win') setWindowMode(v);
     else if (name === 'diag') set('player.diag', v);
     else if (name === 'motion') { set('player.motion', v); document.documentElement.dataset.motion = v; }
