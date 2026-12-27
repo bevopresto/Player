@@ -1344,3 +1344,30 @@ body:is([data-view="home"],[data-view="movies"],[data-view="tv"]) .topbar .topri
 .mv-net{color:var(--ink-2)}
 .tv-epinfo .tv-epsum{margin:.7rem 0 1rem}
 .st-select{width:100%;height:38px;padding:0 .8rem;border:1px solid var(--hair);border-radius:10px;background:var(--ground);color:var(--ink);font:inherit;font-size:.88rem}
+
+/* ---------- little movements ---------- */
+/* the poster flying between its tile and the film page */
+::view-transition-group(mv-fly){animation-duration:.55s;animation-timing-function:cubic-bezier(.2,.9,.25,1);z-index:50}
+::view-transition-old(mv-fly),::view-transition-new(mv-fly){height:100%;object-fit:cover;border-radius:12px;overflow:hidden}
+::view-transition-old(root),::view-transition-new(root){animation-duration:.32s}
+/* the A–Z strip swelling like the Mac Dock */
+.mv-az button{transform:scale(var(--az,1));transform-origin:right center;transition:transform .18s var(--ease),color .2s,background .2s;position:relative}
+.mv-az button:hover:not(:disabled){z-index:1}
+/* the sliding tab underline */
+.nav.has-ink{position:relative}
+.nav.has-ink button[aria-current="page"]::after{display:none}
+.nav-ink{position:absolute;left:0;bottom:-2px;height:2px;width:0;border-radius:2px;background:var(--accent);pointer-events:none;opacity:0;transition:transform .5s var(--spring),width .5s var(--spring),opacity .2s}
+.nav-ink.jump{transition:none}
+body:is([data-view="home"],[data-view="movies"],[data-view="tv"]) .topbar .nav-ink,body:has(.mv-detail:not([hidden])) .topbar .nav-ink{filter:drop-shadow(0 1px 6px rgba(0,0,0,.6))}
+/* press and spring back */
+.btn:active:not(:disabled){transform:translateY(0) scale(.95);transition-duration:.08s}
+.fsbtn{transition:color .22s,background .22s,transform .4s var(--spring)}
+.fsbtn:active,.st-close:active,.cr-arrow:active,.mv-filebtn:active,.st-lib:active{transform:scale(.9);transition-duration:.08s}
+.st-close,.cr-arrow,.st-lib{transition:transform .4s var(--spring),color .2s,border-color .2s,background .2s}
+.nav button[data-nav]{transition:color .2s,transform .4s var(--spring)}
+.nav button[data-nav]:active{transform:scale(.93);transition-duration:.08s}
+.mv-card:active .mv-stage{--sc:.96;--lift:-2px;transition-duration:.1s}
+.cr-p{transition:transform .4s var(--spring)}
+.cr-p:active{transform:scale(.94);transition-duration:.08s}
+.seg button:active{transform:scale(.95)}
+@media (prefers-reduced-motion:reduce){.nav-ink{transition:opacity .2s}.mv-az button{transform:none}}

@@ -405,6 +405,18 @@ export function initMovies({ root, esc, getApi, onBeforePlay, onEdited, onPerson
     fullList.forEach((f, i) => { const L = letterOf(f); azOf.set(f.id, L); if (!azFirst.has(L)) azFirst.set(L, i); });
     az.innerHTML = LETTERS.map((L) => `<button type="button" data-l="${L}"${azFirst.has(L) ? '' : ' disabled'}>${L}</button>`).join('');
   }
+  // Like the Mac Dock: letters near the cursor swell, their neighbours ease up with them.
+  let dockRaf = 0, dockY = null;
+  const dockPaint = () => {
+    dockRaf = 0;
+    for (const b of az.children) {
+      let s = 1;
+      if (dockY != null) { const r = b.getBoundingClientRect(); const d = Math.abs(dockY - (r.top + r.height / 2)); s = 1 + 0.85 * Math.max(0, 1 - d / 64) ** 2; }
+      b.style.setProperty('--az', s.toFixed(3));
+    }
+  };
+  az.addEventListener('pointermove', (e) => { if (e.pointerType !== 'mouse' || calm) return; dockY = e.clientY; if (!dockRaf) dockRaf = requestAnimationFrame(dockPaint); });
+  az.addEventListener('pointerleave', () => { dockY = null; if (!dockRaf) dockRaf = requestAnimationFrame(dockPaint); });
   az.addEventListener('click', (e) => {
     const b = e.target.closest('button[data-l]');
     if (!b || b.disabled) return;
@@ -461,7 +473,7 @@ export function initMovies({ root, esc, getApi, onBeforePlay, onEdited, onPerson
     esc, getApi,
     getFilm: (id) => films && films.find((x) => x.id === id),
     badges: (v) => `${pictureBadges(v)}${soundBadges(v)}`,
-    onOpen: (id) => open(id),
+    onOpen: (id) => open(id, tileOf(id)),
     onShow: () => banner.quiet(),
   });
   hover.attach(grid);
@@ -538,13 +550,35 @@ export function initMovies({ root, esc, getApi, onBeforePlay, onEdited, onPerson
   find.addEventListener('input', draw);
   for (const g of [grid, deckRow]) g.addEventListener('click', (e) => {
     const b = e.target.closest('.mv-card');
-    if (b) open(b.dataset.id);
+    if (b) open(b.dataset.id, b);
   });
 
   /* ----- the detail panel ----- */
   let returnTo = null;   // set when a film is opened from Home, so Back goes there
   let listY = 0;
-  async function open(id) {
+  // The poster flies from its tile into the film page (and back again on Back), using the browser's view transitions.
+  const canFly = () => !!document.startViewTransition && !calm;
+  const tileOf = (id) => {
+    for (const c of [...grid.querySelectorAll(`.mv-card[data-id="${CSS.escape(String(id))}"]`), ...deckRow.querySelectorAll(`.mv-card[data-id="${CSS.escape(String(id))}"]`)]) {
+      const r = c.getBoundingClientRect();
+      if (r.width && r.bottom > 0 && r.top < innerHeight && r.right > 0 && r.left < innerWidth) return c;   // only from a tile you can see
+    }
+    return null;
+  };
+  function fly(fromEl, change, toEl) {
+    const from = fromEl && fromEl.querySelector('.mv-poster');
+    if (!from || !canFly()) { change(); return; }
+    from.style.viewTransitionName = 'mv-fly';
+    let to = null;
+    const vt = document.startViewTransition(() => {
+      from.style.viewTransitionName = '';
+      change();
+      to = toEl() ; if (to) to.style.viewTransitionName = 'mv-fly';
+    });
+    vt.finished.finally(() => { if (to) to.style.viewTransitionName = ''; });
+  }
+
+  async function open(id, fromTile) {
     const f = films && films.find((x) => x.id === id);
     if (!f) return;
     if (detail.hidden) listY = window.scrollY;   // where you were in the list, so Back can return there
@@ -558,6 +592,9 @@ export function initMovies({ root, esc, getApi, onBeforePlay, onEdited, onPerson
     } catch { /* the list's data will do */ }
     f.full = true;
     if (f.versions[0]) { pickAid = defaultAudio(f.versions[0]); pickSid = defaultSub(f.versions[0]); }
+    fly(fromTile, () => showDetail(), () => detail.querySelector('.mv-bigstage .mv-poster'));
+  }
+  function showDetail() {
     renderDetail();
     detail.hidden = false;
     banner.hidden = true;
@@ -572,6 +609,15 @@ export function initMovies({ root, esc, getApi, onBeforePlay, onEdited, onPerson
   function close() {
     closeEdit();
     const back = returnTo; returnTo = null;
+    const id = current && current.id;
+    if (!back && id) {
+      const stage = detail.querySelector('.mv-bigstage');
+      fly(stage, () => { closeNow(null); window.scrollTo(0, listY); }, () => { const c = tileOf(id); return c && c.querySelector('.mv-poster'); });
+      return;
+    }
+    closeNow(back);
+  }
+  function closeNow(back) {
     detail.hidden = true;
     banner.hidden = false;
     grid.hidden = false; deckBox.hidden = !deckOn; $('.mv-head').hidden = false; msg.hidden = false; $('.mv-libs').style.display = ''; $('.mv-res').style.display = ''; $('.mv-bar').style.display = '';

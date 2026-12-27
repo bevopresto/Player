@@ -2848,3 +2848,25 @@ initSettings({
   engineBox: document.getElementById('volEng'), signOutBtn: el.signOut,
   onContinueChange: () => { home.reset(); if (!el.home.hidden) home.show(); },
 });
+
+/* ---------- the sliding underline under the top tabs (Home, Music, Movies, TV Shows, and Music's own tabs) ---------- */
+for (const nav of document.querySelectorAll('.topbar .nav')) {
+  const ink = document.createElement('i');
+  ink.className = 'nav-ink'; ink.setAttribute('aria-hidden', 'true');
+  nav.appendChild(ink);
+  nav.classList.add('has-ink');
+  let shown = false;
+  const place = () => {
+    const on = nav.querySelector('button[aria-current="page"]');
+    if (!on || !on.offsetWidth) { ink.style.opacity = '0'; shown = false; return; }
+    if (!shown) ink.classList.add('jump');   // first time (or after being hidden): appear in place, no slide
+    ink.style.width = on.offsetWidth + 'px';
+    ink.style.transform = `translateX(${on.offsetLeft}px)`;
+    ink.style.opacity = '1';
+    if (!shown) { shown = true; requestAnimationFrame(() => requestAnimationFrame(() => ink.classList.remove('jump'))); }
+  };
+  new MutationObserver(place).observe(nav, { subtree: true, attributes: true, attributeFilter: ['aria-current', 'hidden'] });
+  window.addEventListener('resize', place);
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(place);
+  place();
+}
