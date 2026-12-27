@@ -16,7 +16,8 @@ export function wireCast(container, cast, onPerson) {
     const d = img.dataset.direct; img.removeAttribute('data-direct');
     if (d && /^https?:/.test(d)) img.src = d; else img.replaceWith(Object.assign(document.createElement('span'), { className: 'cr-initial', textContent: '·' }));
   }, { once: true }));
-  row.addEventListener('click', (e) => { const b = e.target.closest('.cr-p'); if (b && onPerson) onPerson(cast[Number(b.dataset.i)]); });
+  let dragged = false;
+  row.addEventListener('click', (e) => { if (dragged) { dragged = false; return; } const b = e.target.closest('.cr-p'); if (b && onPerson) onPerson(cast[Number(b.dataset.i)]); });
   // the little arrows at each end: shown only when there is more to see that way
   const strip = row.querySelector('.cr-row'), prev = row.querySelector('.cr-arrow.prev'), next = row.querySelector('.cr-arrow.next');
   const paint = () => {
@@ -30,4 +31,42 @@ export function wireCast(container, cast, onPerson) {
   window.addEventListener('resize', paint);
   requestAnimationFrame(paint);
   row.querySelectorAll('img').forEach((img) => img.addEventListener('load', paint, { once: true }));
+
+  // Grab and fling with the mouse: the row follows the hand, then glides on and eases to a stop.
+  const calm = () => window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let down = null, glide = 0;
+  strip.addEventListener('pointerdown', (e) => {
+    if (e.pointerType !== 'mouse' || e.button !== 0) return;
+    cancelAnimationFrame(glide); strip.classList.remove('gliding');
+    down = { x: e.clientX, left: strip.scrollLeft, t: performance.now(), v: 0, lastX: e.clientX, moved: false, id: e.pointerId };
+  });
+  strip.addEventListener('pointermove', (e) => {
+    if (!down || e.pointerId !== down.id) return;
+    const dx = e.clientX - down.x;
+    if (!down.moved && Math.abs(dx) < 6) return;
+    if (!down.moved) { down.moved = true; strip.setPointerCapture(e.pointerId); strip.classList.add('grabbing'); }
+    const now = performance.now(), dt = Math.max(1, now - down.t);
+    down.v = 0.8 * ((down.lastX - e.clientX) / dt) + 0.2 * down.v;   // pixels per millisecond, smoothed
+    down.lastX = e.clientX; down.t = now;
+    strip.scrollLeft = down.left - dx;
+  });
+  const up = (e) => {
+    if (!down || e.pointerId !== down.id) return;
+    const d = down; down = null;
+    strip.classList.remove('grabbing');
+    if (!d.moved) return;
+    dragged = true; setTimeout(() => { dragged = false; }, 0);   // the release isn't a click on a face
+    if (calm() || performance.now() - d.t > 80) return;           // held still before letting go: no glide
+    let v = d.v * 16, last = performance.now();                   // pixels per frame
+    strip.classList.add('gliding');
+    const run = (now) => {
+      const f = Math.min(3, (now - last) / 16); last = now;
+      strip.scrollLeft += v * f; v *= Math.pow(0.94, f);
+      if (Math.abs(v) > 0.3) glide = requestAnimationFrame(run); else strip.classList.remove('gliding');
+    };
+    glide = requestAnimationFrame(run);
+  };
+  strip.addEventListener('pointerup', up);
+  strip.addEventListener('pointercancel', up);
+  strip.addEventListener('dragstart', (e) => e.preventDefault());
 }

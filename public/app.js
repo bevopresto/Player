@@ -2870,3 +2870,22 @@ for (const nav of document.querySelectorAll('.topbar .nav')) {
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(place);
   place();
 }
+
+/* ---------- banner depth: the picture drifts a little against the title as the mouse moves ---------- */
+(() => {
+  const calmNow = () => (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
+  let hero = null, raf = 0, nx = 0, ny = 0;
+  const paint = () => { raf = 0; if (hero) { hero.style.setProperty('--bx', nx.toFixed(3)); hero.style.setProperty('--by', ny.toFixed(3)); } };
+  document.addEventListener('pointermove', (e) => {
+    if (e.pointerType !== 'mouse' || calmNow()) return;
+    const h = e.target.closest && e.target.closest('.hm-hero');
+    if (h !== hero && hero) { hero.style.setProperty('--bx', '0'); hero.style.setProperty('--by', '0'); }
+    hero = h;
+    if (!h) return;
+    const r = h.getBoundingClientRect();
+    nx = Math.max(-1, Math.min(1, ((e.clientX - r.left) / r.width) * 2 - 1));
+    ny = Math.max(-1, Math.min(1, ((e.clientY - r.top) / r.height) * 2 - 1));
+    if (!raf) raf = requestAnimationFrame(paint);
+  }, { passive: true });
+  document.addEventListener('pointerleave', () => { if (hero) { hero.style.setProperty('--bx', '0'); hero.style.setProperty('--by', '0'); hero = null; } });
+})();

@@ -73,9 +73,10 @@ export function paletteFromImage(img) {
     const three = cols.length === 3 ? cols : [cols[0], cols[0].map((v, j) => Math.round((v + cols[1][j]) / 2)), cols[1]];
 
     return {
-      '--play-bg': `linear-gradient(100deg,${cols.map(rgb).join(',')})`,
+      // built from the three colours, so changing album fades smoothly from one set to the next (see @property in styles.css)
+      '--play-bg': 'linear-gradient(100deg,var(--pc1),var(--pc2),var(--pc3))',
       '--play-fg': luminance(avg) > 0.4 ? '#1D1B22' : '#fff',
-      '--play-glow': `rgba(${mid.join(',')},.6)`,
+      '--play-glow': 'color-mix(in srgb,var(--lit-hue) 60%,transparent)',
       '--lit-hue': rgb(mid),
       '--pc1': rgb(three[0]),
       '--pc2': rgb(three[1]),
@@ -90,9 +91,9 @@ export function paletteFromImage(img) {
 // Used when a cover has no usable colour (black, white, grey, or no artwork at all).
 const PINK = ['#C81E6E', '#E8337C', '#FF6B9A'];
 const PINK_PALETTE = {
-  '--play-bg': `linear-gradient(100deg,${PINK.join(',')})`,
+  '--play-bg': 'linear-gradient(100deg,var(--pc1),var(--pc2),var(--pc3))',
   '--play-fg': '#fff',
-  '--play-glow': 'rgba(232,51,124,.6)',
+  '--play-glow': 'color-mix(in srgb,var(--lit-hue) 60%,transparent)',
   '--lit-hue': '#E8337C',
   '--pc1': PINK[0],
   '--pc2': PINK[1],

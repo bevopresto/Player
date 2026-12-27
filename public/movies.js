@@ -403,19 +403,19 @@ export function initMovies({ root, esc, getApi, onBeforePlay, onEdited, onPerson
     if (!byTitle) return;
     azFirst = new Map(); azOf = new Map();
     fullList.forEach((f, i) => { const L = letterOf(f); azOf.set(f.id, L); if (!azFirst.has(L)) azFirst.set(L, i); });
-    az.innerHTML = LETTERS.map((L) => `<button type="button" data-l="${L}"${azFirst.has(L) ? '' : ' disabled'}>${L}</button>`).join('');
+    az.innerHTML = LETTERS.map((L) => `<button type="button" data-l="${L}"${azFirst.has(L) ? '' : ' disabled'}>${L}</button>`).join('') + '<i class="az-thumb" aria-hidden="true"></i>';
   }
   // Like the Mac Dock: letters near the cursor swell, their neighbours ease up with them.
   let dockRaf = 0, dockY = null;
   const dockPaint = () => {
     dockRaf = 0;
-    for (const b of az.children) {
+    for (const b of az.querySelectorAll('button')) {
       let s = 1;
       if (dockY != null) { const r = b.getBoundingClientRect(); const d = Math.abs(dockY - (r.top + r.height / 2)); s = 1 + 0.85 * Math.max(0, 1 - d / 64) ** 2; }
       b.style.setProperty('--az', s.toFixed(3));
     }
   };
-  az.addEventListener('pointermove', (e) => { if (e.pointerType !== 'mouse' || calm) return; dockY = e.clientY; if (!dockRaf) dockRaf = requestAnimationFrame(dockPaint); });
+  az.addEventListener('pointermove', (e) => { az.style.setProperty('--hy', (e.clientY - az.getBoundingClientRect().top) + 'px'); if (e.pointerType !== 'mouse' || calm) return; dockY = e.clientY; if (!dockRaf) dockRaf = requestAnimationFrame(dockPaint); });
   az.addEventListener('pointerleave', () => { dockY = null; if (!dockRaf) dockRaf = requestAnimationFrame(dockPaint); });
   az.addEventListener('click', (e) => {
     const b = e.target.closest('button[data-l]');
@@ -438,12 +438,21 @@ export function initMovies({ root, esc, getApi, onBeforePlay, onEdited, onPerson
       azRaf = 0;
       const r = grid.getBoundingClientRect();
       az.classList.toggle('away', r.top > window.innerHeight * 0.55);   // wait until the "All films" grid has scrolled well into view
-      const hit = document.elementFromPoint(Math.round(r.left + Math.min(r.width / 2, 200)), 150);
-      const c = hit && hit.closest && hit.closest('.mv-card');
+      // the film tile at a given height on screen (tries a few spots across, in case one lands in a gap)
+      const cardAt = (y) => { for (const fx of [0.12, 0.3, 0.5, 0.7]) { const h = document.elementFromPoint(Math.round(r.left + r.width * fx), y); const cc = h && h.closest && h.closest('.mv-card'); if (cc && grid.contains(cc)) return cc; } return null; };
+      const c = cardAt(170);
       const L = c && grid.contains(c) ? azOf.get(c.dataset.id) : '';
       az.querySelectorAll('button.on').forEach((x) => { if (x.dataset.l !== L) x.classList.remove('on'); });
       const cur = L && az.querySelector(`button[data-l="${L}"]`);
       if (cur) cur.classList.add('on');
+      // the pink bar beside the letters: spans the letters on screen now, like the bar under Music's albums
+      const c2 = cardAt(window.innerHeight - 80);
+      const L2 = c2 ? azOf.get(c2.dataset.id) : L;
+      const th = az.querySelector('.az-thumb'), b2 = L2 && az.querySelector(`button[data-l="${L2}"]`);
+      if (th && cur) {
+        const a = cur.offsetTop, z = (b2 || cur).offsetTop + (b2 || cur).offsetHeight;
+        th.style.top = Math.min(a, z - cur.offsetHeight) + 'px'; th.style.height = Math.max(cur.offsetHeight, Math.abs(z - a)) + 'px'; th.style.opacity = '1';
+      } else if (th) th.style.opacity = '0';
     });
   }
   window.addEventListener('scroll', azWatch, { passive: true });
