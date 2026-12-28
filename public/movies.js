@@ -1,6 +1,7 @@
 import { cropHtml, wireCrop, cropValue } from './crop.js';
 import { castHtml, wireCast } from './castrow.js';
 import { createPager, getLayout } from './pagedgrid.js';
+import { ripple } from './motion.js';
 import { certHtml, scoresHtml } from './filmmeta.js';
 import { soundHtml, wireSound, soundChoice, lockPassthrough } from './soundto.js';
 import { openEditor } from './editor.js';
@@ -560,8 +561,8 @@ export function initMovies({ root, esc, getApi, onBeforePlay, onEdited, onPerson
     const keepPlace = sameSig;
     fullList = list;
     root.classList.toggle('is-paged', paged());
-    if (paged()) { grid.innerHTML = ''; pager.set(list, keepPlace); }
-    else grid.innerHTML = list.slice(0, shownCount).map(cardOf).join('');
+    if (paged()) { grid.innerHTML = ''; pager.set(list, keepPlace); if (!keepPlace) ripple(pager.el.querySelector('.pgd-pg')); }
+    else { grid.innerHTML = list.slice(0, shownCount).map(cardOf).join(''); if (!keepPlace) ripple(grid); }
     deckItems = (!q && res === 'all' && hdr === 'all') ? [...list].filter((f) => f.added).sort((a, b) => b.added - a.added).slice(0, 14) : [];
     drawDeck();
     syncBanner(list);

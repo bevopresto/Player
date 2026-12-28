@@ -1,6 +1,7 @@
 import { cropHtml, wireCrop, cropValue } from './crop.js';
 import { castHtml, wireCast } from './castrow.js';
 import { createPager, getLayout } from './pagedgrid.js';
+import { ripple } from './motion.js';
 import { certHtml, scoresHtml } from './filmmeta.js';
 import { createTheme } from './theme.js';
 // The TV pages.
@@ -221,8 +222,9 @@ export function initTv({ root, esc, getApi, onBeforePlay, onEdited, musicBusy, o
     const key = { added: (s) => s.added, played: (s) => s.lastViewed, year: (s) => s.year }[sortKey];
     list = [...list].sort(key ? (a, b) => (dir * (key(a) - key(b))) || byTitle(a, b) : (a, b) => dir * byTitle(a, b));
     root.classList.toggle('is-paged', paged());
-    if (paged()) { grid.innerHTML = ''; pager.set(list, draw.sig === [lib, q, sortKey, sortDown].join('|')); }
-    else grid.innerHTML = list.map(cardOf).join('');
+    const same = draw.sig === [lib, q, sortKey, sortDown].join('|');
+    if (paged()) { grid.innerHTML = ''; pager.set(list, same); if (!same) ripple(pager.el.querySelector('.pgd-pg')); }
+    else { grid.innerHTML = list.map(cardOf).join(''); if (!same) ripple(grid); }
     draw.sig = [lib, q, sortKey, sortDown].join('|');
     deckItems = !q ? [...list].filter((s) => s.added).sort((a, b) => b.added - a.added).slice(0, 14) : [];
     drawDeck();
@@ -378,9 +380,15 @@ export function initTv({ root, esc, getApi, onBeforePlay, onEdited, musicBusy, o
     for (const e of episodes) { if (!by.has(e.season)) by.set(e.season, []); by.get(e.season).push(e); }
     return [...by.entries()].sort((a, b) => a[0] - b[0]);
   }
+  // A tick that draws itself on with a little pop when an episode becomes watched while you're on its show.
+  let seenShow = null, seenBefore = null;
   function renderEpisodes() {
     const track = detail.querySelector('.tv-track'), chips = detail.querySelector('.tv-chips');
     if (!track) return;
+    const nowSeen = new Set(episodes.filter((e) => e.watched).map((e) => e.id));
+    const fresh = current && seenShow === current.id && seenBefore ? [...nowSeen].filter((id) => !seenBefore.has(id)) : [];
+    if (episodes.length) { seenShow = current && current.id; seenBefore = nowSeen; }
+    requestAnimationFrame(() => { for (const id of fresh) { const tk = track.querySelector(`.mv-card[data-id="${CSS.escape(id)}"] .tv-tick`); if (tk) tk.classList.add('just'); } });
     const keepLeft = track.scrollLeft;
     const api = getApi();
     if (!episodes.length) { chips.innerHTML = ''; track.innerHTML = `<p class="hm-note">${episodesLoaded ? 'Plex has no episodes for this show.' : 'Loading episodes…'}</p>`; return; }

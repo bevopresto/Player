@@ -1403,3 +1403,21 @@ body:is([data-view="home"],[data-view="movies"],[data-view="tv"]) .topbar .nav-i
 .pgd-view{position:relative;overflow:hidden;overflow-y:visible;overflow-x:clip;padding-top:10px;margin-top:-10px;box-sizing:content-box}
 .pgd-pg{position:absolute;inset:10px 0 auto 0;display:grid;align-content:start}
 .pgd-rail{margin-top:1.4rem}
+
+/* spotlight: a soft light follows the cursor across the poster grids */
+.mv-grid,.mv-newrow{position:relative}
+.mv-grid::after,.mv-newrow::after,.pgd-view::after{content:"";position:absolute;inset:-30px;pointer-events:none;z-index:6;opacity:0;transition:opacity .45s var(--ease);
+  background:radial-gradient(420px circle at calc(var(--sx,-999px) + 30px) calc(var(--sy,-999px) + 30px),rgba(255,255,255,.11),rgba(255,255,255,.04) 40%,transparent 70%);mix-blend-mode:screen}
+:root[data-theme="light"] .mv-grid::after,:root[data-theme="light"] .mv-newrow::after,:root[data-theme="light"] .pgd-view::after{background:radial-gradient(420px circle at calc(var(--sx,-999px) + 30px) calc(var(--sy,-999px) + 30px),rgba(255,255,255,.55),transparent 70%);mix-blend-mode:soft-light}
+.spot-on::after{opacity:1}
+/* tiles arriving in a ripple */
+@keyframes tileIn{from{opacity:0;transform:translateY(16px) scale(.97)}to{opacity:1;transform:none}}
+.mv-card.rin{animation:tileIn .6s var(--ease) both;animation-delay:calc(var(--ri,0) * var(--rstep,24ms))}
+/* magnetic Play buttons (the pull is set in app.js) */
+.mv-play.magnet,#playAll.magnet{translate:var(--mgx,0) var(--mgy,0);transition:translate .35s var(--spring),transform .55s var(--spring),background .3s,color .3s,box-shadow .3s}
+/* the watched tick draws itself on with a pop */
+@keyframes tickPop{0%{transform:scale(.4);opacity:0}55%{transform:scale(1.25);opacity:1}100%{transform:scale(1)}}
+@keyframes tickDraw{from{stroke-dashoffset:24}to{stroke-dashoffset:0}}
+.tv-tick.just{animation:tickPop .55s var(--spring) both;background:var(--accent)}
+.tv-tick.just path{stroke-dasharray:24;animation:tickDraw .45s .18s var(--ease) both}
+@media (prefers-reduced-motion:reduce){.mv-card.rin,.tv-tick.just,.tv-tick.just path{animation:none}.mv-play.magnet,#playAll.magnet{translate:none}}

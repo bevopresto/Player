@@ -2972,3 +2972,37 @@ window.addEventListener('player:settings', (e) => {
   relayout(anchor);
   if (musicScroll() && L && anchor) requestAnimationFrame(() => window.scrollTo(0, rowY(anchor) - 110));
 });
+
+/* ---------- spotlight over the poster grids, and magnetic Play buttons ---------- */
+(() => {
+  const calmNow = () => (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
+  const GRIDS = '.mv-grid, .pgd-view, .mv-newrow';
+  const MAGNETS = '.mv-play, #playAll';
+  let lit = null, raf = 0, last = null, pulled = new Set();
+  const paint = () => {
+    raf = 0;
+    const e = last; if (!e) return;
+    // the soft light follows the cursor across the tiles
+    const g = e.target.closest && e.target.closest(GRIDS);
+    if (g !== lit && lit) lit.classList.remove('spot-on');
+    lit = g;
+    if (g) { const r = g.getBoundingClientRect(); g.style.setProperty('--sx', (e.clientX - r.left) + 'px'); g.style.setProperty('--sy', (e.clientY - r.top) + 'px'); g.classList.add('spot-on'); }
+    // Play buttons lean towards the cursor when it comes near (up to 6px), and settle when it leaves
+    const near = new Set();
+    for (const b of document.querySelectorAll(MAGNETS)) {
+      if (b.disabled || !b.offsetParent) continue;
+      const r = b.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+      const dx = e.clientX - cx, dy = e.clientY - cy, reach = Math.max(r.width, r.height) / 2 + 70, d = Math.hypot(dx, dy);
+      if (d < reach) {
+        const f = (1 - d / reach) * 0.16;
+        b.style.setProperty('--mgx', Math.max(-6, Math.min(6, dx * f)).toFixed(1) + 'px');
+        b.style.setProperty('--mgy', Math.max(-4, Math.min(4, dy * f)).toFixed(1) + 'px');
+        b.classList.add('magnet'); near.add(b);
+      }
+    }
+    for (const b of pulled) if (!near.has(b)) { b.style.setProperty('--mgx', '0px'); b.style.setProperty('--mgy', '0px'); }
+    pulled = near;
+  };
+  document.addEventListener('pointermove', (e) => { if (e.pointerType !== 'mouse' || calmNow()) return; last = e; if (!raf) raf = requestAnimationFrame(paint); }, { passive: true });
+  document.addEventListener('pointerleave', () => { if (lit) lit.classList.remove('spot-on'); lit = null; for (const b of pulled) { b.style.setProperty('--mgx', '0px'); b.style.setProperty('--mgy', '0px'); } pulled = new Set(); });
+})();
