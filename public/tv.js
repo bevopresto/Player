@@ -158,7 +158,7 @@ export function initTv({ root, esc, getApi, onBeforePlay, onEdited, musicBusy, o
   function bannerItem(s) {
     const left = Math.max(0, s.episodes - s.watched);
     return {
-      key: s.id, art: s.art, thumb: s.thumb,
+      key: s.id, art: s.art, thumb: s.thumb, trailer: s.trailer || 'local',   // a trailer file in the show's folder, or Plex's online one
       kicker: s.watched > 0 && left > 0 ? `${left} episode${left === 1 ? '' : 's'} left to watch` : s.added ? `Added ${agoText(s.added)}` : 'TV show',
       title: s.title, meta: [s.year || '', s.seasons ? `${s.seasons} season${s.seasons === 1 ? '' : 's'}` : '', s.rating].filter(Boolean).join('  ·  '),
       summary: s.summary,

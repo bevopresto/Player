@@ -368,7 +368,7 @@ export function initMovies({ root, esc, getApi, onBeforePlay, onEdited, onPerson
     const best = f.versions && f.versions[0];
     const run = f.duration ? `${Math.floor(f.duration / 3600)} hr ${Math.round((f.duration % 3600) / 60)} min` : '';
     return {
-      key: f.id, art: f.art, thumb: f.thumb, trailer: f.trailer || '',
+      key: f.id, art: f.art, thumb: f.thumb, trailer: f.trailer || 'local',   // 'local': no online trailer, but there may be a file
       kicker: f.added ? `Added ${agoText(f.added)}` : 'Film',
       title: f.title, meta: [f.year || '', run, f.rating].filter(Boolean).join('  ·  '),
       extra: best && best.width ? `<div class="mv-icons">${pictureBadges(best)}${soundBadges(best)}</div>` : '',

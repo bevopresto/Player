@@ -153,7 +153,7 @@ export function initHome({ root, esc, getApi, getAlbums, onOpenFilm, onOpenAlbum
     selected = it;
     stopTrailer();
     const myTrail = ++trailToken;
-    if (it.kind === 'movie' && it.trailer && trailersOn()) trailTimer = setTimeout(() => playTrailer(it, myTrail), 1500);
+    if ((it.kind === 'movie' || it.kind === 'show') && it.trailer && trailersOn()) trailTimer = setTimeout(() => playTrailer(it, myTrail), 1500);
     $$('.hm-card.is-sel').forEach((c) => c.classList.remove('is-sel'));
     const card = [...$$('.hm-card')].find((c) => items.get(c.dataset.k) === it);
     if (card) card.classList.add('is-sel');

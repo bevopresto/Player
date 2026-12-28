@@ -177,7 +177,7 @@ function toShow(m) {
     libKey: m.librarySectionID ? str(m.librarySectionID) : '', summary: m.summary || '',
     seasons: Number(m.childCount) || 0, episodes: Number(m.leafCount) || 0, watched: Number(m.viewedLeafCount) || 0,
     added: Number(m.addedAt) || 0, lastViewed: Number(m.lastViewedAt) || 0,
-    rating: m.contentRating || '', studio: m.studio || '', network: m.network || '',
+    rating: m.contentRating || '', trailer: m.primaryExtraKey || '', studio: m.studio || '', network: m.network || '',
     genres: (m.Genre || []).map((g) => g.tag).filter(Boolean),
     theme: m.theme || '',
   };
@@ -211,7 +211,7 @@ function toHome(m) {
     base.poster = m.grandparentThumb || ''; base.art = m.grandparentArt || m.art || '';
     base.still = m.thumb || '';
   }
-  if (kind === 'show') { base.seasons = Number(m.childCount) || 0; base.episodes = Number(m.leafCount) || 0; base.updated = Number(m.updatedAt) || 0; }
+  if (kind === 'show') { base.trailer = m.primaryExtraKey || 'local'; base.seasons = Number(m.childCount) || 0; base.episodes = Number(m.leafCount) || 0; base.updated = Number(m.updatedAt) || 0; }
   return base;
 }
 
@@ -690,7 +690,7 @@ export class Api {
   }
   // The web address of a film's trailer (Plex's own online trailer or a file you added), or '' if there is none.
   async trailerUrl(extraKey) {
-    if (!extraKey) return '';
+    if (!extraKey || !String(extraKey).startsWith('/')) return '';   // ('local' means: only look for a trailer file)
     this.trailers = this.trailers || new Map();
     if (this.trailers.has(extraKey)) return this.trailers.get(extraKey);
     let url = '';
