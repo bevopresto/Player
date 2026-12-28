@@ -28,7 +28,7 @@ export function createBanner({ root, esc, getApi }) {
       if (my !== token || i >= urls.length) return;          // nothing playable: the picture stays
       const v = document.createElement('video');
       v.className = 'hm-trailer'; v.muted = true; v.playsInline = true; v.preload = 'auto'; v.setAttribute('aria-hidden', 'true');
-      v.addEventListener('playing', () => { if (vid === v) { v.classList.add('on'); el.classList.add('trailing'); trimBars(v); } });
+      v.addEventListener('playing', () => { if (vid === v && !v.dataset.trim) { v.dataset.trim = '1'; trimBars(v).then(() => { if (vid === v) { v.classList.add('on'); el.classList.add('trailing'); } }); } });
       v.addEventListener('ended', () => { if (vid === v) stopTrailer(); });
       const fail = () => { if (vid !== v) return; vid = null; v.remove(); el.classList.remove('trailing'); tryAt(i + 1); };   // e.g. a local file the browser can't play: try the next one
       v.addEventListener('error', fail);

@@ -29,7 +29,7 @@ export function createHoverCard({ esc, getApi, getFilm, badges, onOpen, onShow }
       if (my !== token || i >= urls.length) return;
       const v = document.createElement('video');
       v.className = 'hc-video'; v.muted = true; v.playsInline = true; v.preload = 'auto'; v.setAttribute('aria-hidden', 'true');
-      v.addEventListener('playing', () => { if (vid === v) { v.classList.add('on'); trimBars(v); const b = el.querySelector('.hc-snd'); if (b) b.hidden = false; } });
+      v.addEventListener('playing', () => { if (vid === v && !v.dataset.trim) { v.dataset.trim = '1'; trimBars(v).then(() => { if (vid === v) { v.classList.add('on'); const b = el.querySelector('.hc-snd'); if (b) b.hidden = false; } }); } });
       v.addEventListener('ended', () => { if (vid === v) v.classList.remove('on'); });
       const fail = () => { if (vid !== v) return; vid = null; v.remove(); tryAt(i + 1); };
       v.addEventListener('error', fail);

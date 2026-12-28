@@ -133,7 +133,7 @@ export function initHome({ root, esc, getApi, getAlbums, onOpenFilm, onOpenAlbum
       if (my !== trailToken || i >= urls.length) return;
       const v = document.createElement('video');
       v.className = 'hm-trailer'; v.muted = true; v.playsInline = true; v.preload = 'auto'; v.setAttribute('aria-hidden', 'true');
-      v.addEventListener('playing', () => { if (vid === v) { v.classList.add('on'); hero.classList.add('trailing'); trimBars(v); } });
+      v.addEventListener('playing', () => { if (vid === v && !v.dataset.trim) { v.dataset.trim = '1'; trimBars(v).then(() => { if (vid === v) { v.classList.add('on'); hero.classList.add('trailing'); } }); } });
       v.addEventListener('ended', () => { if (vid === v) stopTrailer(); });
       const fail = () => { if (vid !== v) return; vid = null; v.remove(); hero.classList.remove('trailing'); tryAt(i + 1); };
       v.addEventListener('error', fail);
