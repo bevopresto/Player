@@ -1448,3 +1448,9 @@ html[data-tabdir="right"]::view-transition-new(root){animation:tabInL .46s cubic
 .st-sw:active span{width:27px}
 .st-sw[aria-checked="true"]:active span{transform:translateX(11px)}
 @media (prefers-reduced-motion:reduce){.sr.sr-in{animation:none}}
+
+/* The banner melts into the page. The picture and trailer fade themselves, but they're enlarged and drifting (banner
+   depth, the slow zoom), which can push their faded edge below the banner where it gets cut off and leaves a line.
+   This fade doesn't move: it sits over them, under the title, and always ends in exactly the page's own colour. */
+.hm-hero::after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:42%;z-index:2;pointer-events:none;
+  background:linear-gradient(180deg,color-mix(in srgb,var(--ground) 0%,transparent) 0%,color-mix(in srgb,var(--ground) 18%,transparent) 30%,color-mix(in srgb,var(--ground) 55%,transparent) 62%,color-mix(in srgb,var(--ground) 86%,transparent) 84%,var(--ground) 100%)}
