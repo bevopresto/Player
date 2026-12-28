@@ -25,6 +25,7 @@ export function initSearch({ api, getCards, getVideo, onAlbum, onArtist, onTrack
   const input = document.getElementById('searchInput');
   const results = document.getElementById('searchResults');
   const openers = [document.getElementById('searchBtn')].filter(Boolean);
+  let shownKeys = new Set();
   let isOpen = false, seq = 0, timer = 0, people = [], person = null, works = null, pinned = null, tracks = [], tracksState = 'idle', video = { films: [], shows: [] }, videoLoaded = false, rows = [], sel = -1, lastFocus = null;
 
   const tokensOf = (q) => norm(q).split(/\s+/).filter(Boolean);
@@ -115,6 +116,13 @@ export function initSearch({ api, getCards, getVideo, onAlbum, onArtist, onTrack
     else if (tracksState === 'error') html += '<section class="sg"><h3>Tracks</h3><p class="s-note">Tracks couldn’t be searched just now.</p></section>';
     if (!html) html = `<p class="s-hint">${tracksState === 'loading' ? 'Searching…' : 'Nothing found for “' + esc(q) + '”.'}</p>`;
     results.innerHTML = html;
+    // results that weren't there a moment ago float up one after another (ones already showing stay still)
+    const keyOf = (r) => `${r.kind}:${r.id || (r.person && r.person.name) || ''}`;
+    const was = shownKeys; shownKeys = new Set(rows.map(keyOf));
+    if (!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches)) {
+      let n = 0;
+      results.querySelectorAll('.sr').forEach((b) => { const r = rows[Number(b.dataset.r)]; if (r && !was.has(keyOf(r)) && n < 14) { b.style.setProperty('--si', n++); b.classList.add('sr-in'); } });
+    }
     if (rows.length) select(0);
   }
 

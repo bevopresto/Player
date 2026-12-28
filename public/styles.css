@@ -1425,3 +1425,26 @@ body:is([data-view="home"],[data-view="movies"],[data-view="tv"]) .topbar .nav-i
    stands in for the window's scrollbar, so that one is hidden (the wheel and keys still scroll as usual) */
 html:has(:is(#movies,#library):not([hidden]) > .mv-az:not([hidden])){scrollbar-width:none}
 html:has(:is(#movies,#library):not([hidden]) > .mv-az:not([hidden]))::-webkit-scrollbar{display:none}
+
+/* switching main tabs: the page slides in from the side the tab is on; the top bar and player bar stay put */
+html[data-tabdir] .topbar{view-transition-name:topbar}
+html[data-tabdir] .player{view-transition-name:playerbar}
+html[data-tabdir]::view-transition-old(topbar),html[data-tabdir]::view-transition-old(playerbar){display:none}
+html[data-tabdir]::view-transition-new(topbar),html[data-tabdir]::view-transition-new(playerbar){animation:none}
+html[data-tabdir]::view-transition-group(root){animation-duration:.42s}
+html[data-tabdir="left"]::view-transition-old(root){animation:tabOutL .34s cubic-bezier(.4,0,.6,1) both}
+html[data-tabdir="left"]::view-transition-new(root){animation:tabInR .46s cubic-bezier(.2,.9,.25,1) both}
+html[data-tabdir="right"]::view-transition-old(root){animation:tabOutR .34s cubic-bezier(.4,0,.6,1) both}
+html[data-tabdir="right"]::view-transition-new(root){animation:tabInL .46s cubic-bezier(.2,.9,.25,1) both}
+@keyframes tabOutL{to{opacity:0;transform:translateX(-56px)}}
+@keyframes tabOutR{to{opacity:0;transform:translateX(56px)}}
+@keyframes tabInR{from{opacity:0;transform:translateX(56px)}}
+@keyframes tabInL{from{opacity:0;transform:translateX(-56px)}}
+/* search results float up one after another */
+@keyframes srIn{from{opacity:0;transform:translateY(10px)}}
+.sr.sr-in{animation:srIn .42s cubic-bezier(.2,.9,.25,1) both;animation-delay:calc(var(--si,0) * 28ms)}
+/* Settings switches: the knob stretches while pressed, then springs across */
+.st-sw span{transition:transform .32s var(--spring),width .22s var(--ease)}
+.st-sw:active span{width:27px}
+.st-sw[aria-checked="true"]:active span{transform:translateX(11px)}
+@media (prefers-reduced-motion:reduce){.sr.sr-in{animation:none}}

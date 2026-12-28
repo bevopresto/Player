@@ -2532,7 +2532,23 @@ function leaveToLibrary() {
   window.scrollTo(0, 0);
 }
 
-document.querySelectorAll('.nav button[data-nav]').forEach((b) => b.addEventListener('click', () => {
+// Switching between the main tabs slides the new page in from the side the tab is on, following the underline.
+const TAB_ORDER = { home: 0, music: 1, movies: 2, tv: 3 };
+const tabOf = (v) => (v === 'home' ? 'home' : v === 'movies' ? 'movies' : v === 'tv' ? 'tv' : ['library', 'detail', 'artist', 'tracks'].includes(v) ? 'music' : null);
+document.querySelectorAll('.topbar .nav:not(.subnav) button[data-nav]').forEach((b) => b.addEventListener('click', (e) => {
+  const to = b.dataset.nav, from = tabOf(view);
+  if (!(to in TAB_ORDER) || !from || from === to || !document.startViewTransition || reduce || b.hasAttribute('aria-disabled') || !api || opening || tabSliding) return;
+  e.stopImmediatePropagation();   // run the normal switch inside the slide
+  tabSliding = true;
+  document.documentElement.dataset.tabdir = TAB_ORDER[to] > TAB_ORDER[from] ? 'left' : 'right';
+  const vt = document.startViewTransition(() => { switchTab(b); });
+  vt.finished.finally(() => { tabSliding = false; delete document.documentElement.dataset.tabdir; });
+}));
+let tabSliding = false;
+function switchTab(b) { b.dispatchEvent(new CustomEvent('tabswitch')); }
+document.querySelectorAll('.nav button[data-nav]').forEach((b) => b.addEventListener('tabswitch', () => runNav(b)));
+document.querySelectorAll('.nav button[data-nav]').forEach((b) => b.addEventListener('click', () => runNav(b)));
+function runNav(b) {
   const mode = b.dataset.nav;
   if (b.hasAttribute('aria-disabled') || !api || view === 'connect' || opening) return;
   if (mode === 'home') { goHome(); return; }
@@ -2572,7 +2588,7 @@ document.querySelectorAll('.nav button[data-nav]').forEach((b) => b.addEventList
   if (mode !== libMode) setLibMode(mode);
   else if (!wasLibrary) relayout(page * L.per, { fade: true });
   else { if (scope) clearScope(false); goTo(0); }
-}));
+}
 
 const SPRING = 'cubic-bezier(.3,1.2,.4,1)';
 const LIQUID = 'cubic-bezier(.22,1,.36,1)';
@@ -3005,4 +3021,19 @@ window.addEventListener('player:settings', (e) => {
   };
   document.addEventListener('pointermove', (e) => { if (e.pointerType !== 'mouse' || calmNow()) return; last = e; if (!raf) raf = requestAnimationFrame(paint); }, { passive: true });
   document.addEventListener('pointerleave', () => { if (lit) lit.classList.remove('spot-on'); lit = null; for (const b of pulled) { b.style.setProperty('--mgx', '0px'); b.style.setProperty('--mgy', '0px'); } pulled = new Set(); });
+})();
+
+/* ---------- a new track: the player bar's cover does a soft bump and the title floats up ---------- */
+(() => {
+  const title = document.getElementById('pTitle'), th = el.player.querySelector('.thumb'), txt = el.player.querySelector('.p-text');
+  if (!title || !th) return;
+  let last = title.textContent;
+  new MutationObserver(() => {
+    const now = title.textContent;
+    if (now === last) return;
+    const first = !last; last = now;
+    if (first || reduce || el.player.hidden) return;
+    th.animate([{ transform: 'scale(.84)', opacity: 0.35 }, { transform: 'scale(1.07)', opacity: 1, offset: 0.62 }, { transform: 'none', opacity: 1 }], { duration: 560, easing: 'cubic-bezier(.2,.9,.25,1)' });
+    if (txt) txt.animate([{ transform: 'translateY(7px)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 420, easing: 'cubic-bezier(.2,.9,.25,1)' });
+  }).observe(title, { childList: true, characterData: true, subtree: true });
 })();
