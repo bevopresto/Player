@@ -1376,11 +1376,11 @@ body:is([data-view="home"],[data-view="movies"],[data-view="tv"]) .topbar .nav-i
 .seg button:active{transform:scale(.95)}
 @media (prefers-reduced-motion:reduce){.nav-ink{transition:opacity .2s}.mv-az button{transform:none}}
 /* A–Z strip: the same pink as Music's letter bar — a thin track, a pink bar for what's on screen, a pink glow under the cursor */
-.mv-az{padding-left:9px}
-.mv-az::before{content:"";position:absolute;left:5px;top:8px;bottom:8px;width:1px;background:var(--hair)}
-.mv-az::after{content:"";position:absolute;left:4px;top:8px;bottom:8px;width:3px;border-radius:3px;background:radial-gradient(100% 60px at 50% var(--hy,-999px),var(--accent),transparent);opacity:0;transition:opacity .3s;pointer-events:none}
+.mv-az{padding-left:2px;padding-right:10px}
+.mv-az::before{content:"";position:absolute;right:5px;top:8px;bottom:8px;width:1px;background:var(--hair)}
+.mv-az::after{content:"";position:absolute;right:4px;top:8px;bottom:8px;width:3px;border-radius:3px;background:radial-gradient(100% 60px at 50% var(--hy,-999px),var(--accent),transparent);opacity:0;transition:opacity .3s;pointer-events:none}
 .mv-az:hover::after{opacity:.9}
-.az-thumb{position:absolute;left:4px;width:3px;border-radius:3px;background:var(--accent);opacity:0;transition:top .5s var(--ease),height .5s var(--ease),opacity .3s;pointer-events:none}
+.az-thumb{position:absolute;right:4px;width:3px;border-radius:3px;background:var(--accent);opacity:0;transition:top .5s var(--ease),height .5s var(--ease),opacity .3s;pointer-events:none}
 .mv-az button.on{background:none;color:var(--accent);font-weight:700}
 .mv-az button:hover:not(:disabled){background:none;color:var(--accent)}
 
@@ -1421,3 +1421,7 @@ body:is([data-view="home"],[data-view="movies"],[data-view="tv"]) .topbar .nav-i
 .tv-tick.just{animation:tickPop .55s var(--spring) both;background:var(--accent)}
 .tv-tick.just path{stroke-dasharray:24;animation:tickDraw .45s .18s var(--ease) both}
 @media (prefers-reduced-motion:reduce){.mv-card.rin,.tv-tick.just,.tv-tick.just path{animation:none}.mv-play.magnet,#playAll.magnet{translate:none}}
+/* the line sits on the outer edge and the letters swell inwards, away from it; while the strip is showing it
+   stands in for the window's scrollbar, so that one is hidden (the wheel and keys still scroll as usual) */
+html:has(:is(#movies,#library):not([hidden]) > .mv-az:not([hidden])){scrollbar-width:none}
+html:has(:is(#movies,#library):not([hidden]) > .mv-az:not([hidden]))::-webkit-scrollbar{display:none}
