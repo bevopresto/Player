@@ -105,7 +105,9 @@ function createWindow(addr) {
   ['resize', 'move', 'maximize', 'unmaximize'].forEach((ev) => win.on(ev, saveBounds));
 
   // Links to other websites open in the normal browser. The mini player (a small floating window) stays in the app.
-  win.webContents.setWindowOpenHandler(({ url }) => {
+  win.webContents.setWindowOpenHandler(({ url, frameName }) => {
+    // the mini player: a small square window that stays on top of everything
+    if (frameName === 'player-mini') return { action: 'allow', overrideBrowserWindowOptions: { width: 300, height: 410, minWidth: 220, minHeight: 300, alwaysOnTop: true, autoHideMenuBar: true, backgroundColor: '#121212', title: 'Mini player', minimizable: false, maximizable: false, fullscreenable: false, skipTaskbar: false, icon: path.join(__dirname, 'assets', 'icon.png') } };
     if (url === 'about:blank' || url === '') return { action: 'allow', overrideBrowserWindowOptions: { alwaysOnTop: true, autoHideMenuBar: true, backgroundColor: '#161616' } };
     if (/^https?:/i.test(url) && !url.startsWith(addr)) shell.openExternal(url);
     return { action: 'deny' };

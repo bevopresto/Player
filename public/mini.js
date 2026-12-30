@@ -7,7 +7,11 @@
 //   mini.toggle()    -> open it, or close it if it is already open
 //   mini.armAuto()   -> ask the browser to open it by itself when you leave the page while something plays (best effort)
 export function createMiniPlayer({ music }) {
-  const supported = typeof window !== 'undefined' && 'documentPictureInPicture' in window;
+  // Inside the Player app (Electron) the browser's floating-window feature is there but doesn't open anything, so the app
+  // opens a small always-on-top window of its own instead. In Chrome or Edge, the floating window is used.
+  const inApp = typeof window !== 'undefined' && !!window.playerApp;
+  const pip = typeof window !== 'undefined' && 'documentPictureInPicture' in window && !inApp;
+  const supported = inApp || pip;
   let win = null, timer = 0, busy = false, vs = null, vsAt = 0, shown = '';
   const post = (url, body) => fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Player': '1' }, body: JSON.stringify(body || {}) }).catch(() => {});
   const status = async () => { try { return await (await fetch('/video/status')).json(); } catch { return null; } };
@@ -130,19 +134,29 @@ export function createMiniPlayer({ music }) {
 
   async function open() {
     if (!supported) return false;
-    const existing = window.documentPictureInPicture.window;
-    if (existing) { win = existing; try { win.focus(); } catch { /* fine */ } return true; }
-    try { win = await window.documentPictureInPicture.requestWindow({ width: 300, height: 410 }); } catch { win = null; return false; }
+    if (win && !win.closed) { try { win.focus(); } catch { /* fine */ } return true; }
+    if (pip) {
+      const existing = window.documentPictureInPicture.window;
+      if (existing) { win = existing; try { win.focus(); } catch { /* fine */ } return true; }
+      try { win = await window.documentPictureInPicture.requestWindow({ width: 300, height: 410 }); } catch { win = null; return false; }
+    } else {
+      win = window.open('', 'player-mini', 'popup,width=300,height=410');
+      if (!win) return false;
+      if (win.document.body && win.document.body.dataset.mini) { try { win.focus(); } catch { /* fine */ } return true; }   // already set up
+      // the app's own window: watch for it being closed with its close button
+      const shut = setInterval(() => { if (!win || win.closed) { clearInterval(shut); clearInterval(timer); win = null; shown = ''; } }, 700);
+    }
     win.document.title = 'Mini player';
     const st = win.document.createElement('style'); st.textContent = CSS; win.document.head.appendChild(st);
     win.document.body.innerHTML = MARK;
+    win.document.body.dataset.mini = '1';
     wire();
     win.addEventListener('pagehide', () => { clearInterval(timer); win = null; shown = ''; });
     clearInterval(timer); timer = setInterval(tick, 500); vsAt = 0; tick();
     return true;
   }
   function close() { if (win) { try { win.close(); } catch { /* gone */ } } win = null; clearInterval(timer); }
-  async function toggle() { if (win || (supported && window.documentPictureInPicture.window)) { close(); return false; } return open(); }
+  async function toggle() { if ((win && !win.closed) || (pip && window.documentPictureInPicture.window)) { close(); return false; } return open(); }
 
   // Chrome can open a floating window by itself when you switch away from a page that is playing media.
   function armAuto() { try { navigator.mediaSession.setActionHandler('enterpictureinpicture', () => { open(); }); } catch { /* not supported in this browser */ } }
