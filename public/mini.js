@@ -25,33 +25,43 @@ export function createMiniPlayer({ music }) {
   const CSS = `
     :root{color-scheme:dark;--accent:#E8337C}
     *{box-sizing:border-box}
-    body{margin:0;background:#161616;color:#f2f2f2;font:13px/1.35 system-ui,-apple-system,"Segoe UI",sans-serif;height:100vh;display:grid;grid-template-rows:1fr auto;overflow:hidden}
-    .top{display:grid;grid-template-columns:84px 1fr;gap:12px;padding:12px 12px 6px;min-height:0}
-    .art{width:84px;height:84px;border-radius:8px;background:#2a2a2a center/cover no-repeat;display:grid;place-items:center;color:#777;font-size:26px}
-    .meta{min-width:0;display:grid;align-content:space-between;gap:4px}
-    .title{font-weight:700;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-    .sub{color:#aaa;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-    .ctl{display:flex;align-items:center;gap:6px}
-    button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;display:grid;place-items:center;width:34px;height:34px;border-radius:50%}
-    button:hover{background:rgba(255,255,255,.1)}
-    button.main{background:#fff;color:#111;width:38px;height:38px}
-    button.main:hover{background:#ddd}
-    button[hidden]{display:none}
-    .bar{display:grid;grid-template-columns:auto 1fr auto;gap:8px;align-items:center;padding:0 12px;color:#aaa;font-size:11px;font-variant-numeric:tabular-nums}
-    .rail{height:5px;border-radius:3px;background:#3a3a3a;position:relative;cursor:pointer}
+    html,body{height:100%}
+    body{margin:0;background:#121212;color:#f4f4f4;font:13px/1.35 system-ui,-apple-system,"Segoe UI",sans-serif;overflow:hidden;
+      display:grid;grid-template-rows:minmax(0,1fr) auto auto auto auto;justify-items:stretch;padding:14px 14px 10px;gap:9px;position:relative}
+    .bg{position:fixed;inset:-40px;background:#121212 center/cover no-repeat;filter:blur(34px) saturate(1.4) brightness(.45);z-index:-1;transition:background-image .6s}
+    .art{justify-self:center;align-self:center;height:100%;max-width:100%;aspect-ratio:1;border-radius:12px;background:#2a2a2a center/cover no-repeat;
+      display:grid;place-items:center;color:#888;font-size:40px;box-shadow:0 12px 34px rgba(0,0,0,.5);transition:transform .5s cubic-bezier(.2,.9,.25,1)}
+    .art.bump{animation:bump .55s cubic-bezier(.2,.9,.25,1)}
+    @keyframes bump{0%{transform:scale(.9);opacity:.5}60%{transform:scale(1.04);opacity:1}100%{transform:none}}
+    .meta{min-width:0;text-align:center}
+    .title{font-weight:700;font-size:14.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    .sub{color:#bbb;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px}
+    .bar{display:grid;grid-template-columns:auto 1fr auto;gap:8px;align-items:center;color:#bbb;font-size:11px;font-variant-numeric:tabular-nums}
+    .rail{height:4px;border-radius:3px;background:rgba(255,255,255,.18);position:relative;cursor:pointer;transition:height .2s}
+    .rail:hover{height:7px}
     .rail.ro{cursor:default}
     .fill{position:absolute;left:0;top:0;bottom:0;border-radius:3px;background:var(--accent);width:0}
-    .foot{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 12px 10px;color:#888;font-size:11px}
+    .ctl{display:flex;align-items:center;justify-content:center;gap:10px}
+    button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;display:grid;place-items:center;width:38px;height:38px;border-radius:50%;transition:background .2s,transform .35s cubic-bezier(.34,1.56,.64,1)}
+    button:hover{background:rgba(255,255,255,.12)}
+    button:active{transform:scale(.9);transition-duration:.08s}
+    button.main{background:var(--accent);color:#fff;width:46px;height:46px;box-shadow:0 6px 18px rgba(232,51,124,.45)}
+    button.main:hover{background:#f04a8c}
+    button[hidden]{display:none}
+    .foot{display:flex;align-items:center;justify-content:center;gap:8px;color:#999;font-size:11px;min-height:18px}
+    .foot:empty{display:none}
     .pin{width:auto;height:24px;border-radius:12px;padding:0 10px;border:1px solid #555;color:#ddd;font-size:11px}
     .pin.on{background:var(--accent);border-color:var(--accent);color:#fff}
+    .note{display:none}
+    body.video .note{display:inline}
   `;
   const MARK = `
-    <div class="top"><div class="art" id="art">♪</div>
-      <div class="meta"><div><div class="title" id="title">Nothing playing</div><div class="sub" id="sub">Start music or a film in the Player</div></div>
-        <div class="ctl"><button id="b1" title="" hidden></button><button class="main" id="bm" title="Play or pause" hidden></button><button id="b3" title="" hidden></button><button id="b4" title="Stop the film" hidden></button></div>
-      </div></div>
+    <div class="bg" id="bg"></div>
+    <div class="art" id="art">♪</div>
+    <div class="meta"><div class="title" id="title">Nothing playing</div><div class="sub" id="sub">Start music or a film in the Player</div></div>
     <div class="bar"><span id="t0">0:00</span><div class="rail" id="rail"><div class="fill" id="fill"></div></div><span id="t1">0:00</span></div>
-    <div class="foot"><span id="note">This window stays on top of other windows.</span><button class="pin" id="pin" hidden>Film window on top</button></div>`;
+    <div class="ctl"><button id="b1" title="" hidden></button><button class="main" id="bm" title="Play or pause" hidden></button><button id="b3" title="" hidden></button><button id="b4" title="Stop the film" hidden></button></div>
+    <div class="foot"><span class="note" id="note"></span><button class="pin" id="pin" hidden>Film window on top</button></div>`;
 
   const get = (id) => win && win.document.getElementById(id);
   const setText = (id, v) => { const e = get(id); if (e && e.textContent !== v) e.textContent = v; };
@@ -61,7 +71,9 @@ export function createMiniPlayer({ music }) {
     setText('title', m.title); setText('sub', m.sub);
     const art = get('art');
     const key = m.cover ? `url("${m.cover}")` : '';
-    if (art && art.dataset.k !== key) { art.dataset.k = key; art.style.backgroundImage = key; art.textContent = key ? '' : (m.mode === 'video' ? '▶' : '♪'); }
+    if (art && art.dataset.k !== key) { art.dataset.k = key; art.style.backgroundImage = key; art.textContent = key ? '' : (m.mode === 'video' ? '▶' : '♪'); const bg = get('bg'); if (bg) bg.style.backgroundImage = key; }
+    if (art && art.dataset.t !== m.title) { const was = art.dataset.t; art.dataset.t = m.title; if (was) { art.classList.remove('bump'); void art.offsetWidth; art.classList.add('bump'); } }
+    win.document.body.classList.toggle('video', m.mode === 'video');
     setText('t0', fmt(m.time)); setText('t1', m.dur ? fmt(m.dur) : '');
     get('fill').style.width = m.dur ? `${Math.min(100, (m.time / m.dur) * 100).toFixed(1)}%` : '0%';
     get('rail').classList.toggle('ro', m.mode !== 'music');
@@ -75,7 +87,7 @@ export function createMiniPlayer({ music }) {
       setHtml('b4', ICON.stop);
     }
     pin.classList.toggle('on', !!m.ontop); pin.textContent = m.ontop ? 'Film window on top: on' : 'Film window on top: off';
-    setText('note', m.mode === 'video' ? 'The film plays in its own window.' : 'This window stays on top of other windows.');
+    setText('note', m.mode === 'video' ? 'The film plays in its own window.' : '');
     shown = m.mode;
   }
 
@@ -120,7 +132,7 @@ export function createMiniPlayer({ music }) {
     if (!supported) return false;
     const existing = window.documentPictureInPicture.window;
     if (existing) { win = existing; try { win.focus(); } catch { /* fine */ } return true; }
-    try { win = await window.documentPictureInPicture.requestWindow({ width: 400, height: 190 }); } catch { win = null; return false; }
+    try { win = await window.documentPictureInPicture.requestWindow({ width: 300, height: 410 }); } catch { win = null; return false; }
     win.document.title = 'Mini player';
     const st = win.document.createElement('style'); st.textContent = CSS; win.document.head.appendChild(st);
     win.document.body.innerHTML = MARK;

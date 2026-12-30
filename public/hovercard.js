@@ -87,6 +87,7 @@ export function createHoverCard({ esc, getApi, getFilm, badges, onOpen, onShow }
     const y = Math.max(64, Math.min(vh - h - 12, r.top + r.height / 2 - h / 2));
     el.style.left = x + 'px'; el.style.top = y + 'px';
     el.style.transformOrigin = `${Math.round(r.left + r.width / 2 - x)}px ${Math.round(r.top + r.height / 2 - y)}px`;
+    el.style.setProperty('--s0', Math.max(0.35, Math.min(0.95, r.width / w)).toFixed(3));   // starts the size of the tile, then blooms open
     el.style.visibility = '';
     void el.offsetWidth;   // let the starting size register, then grow
     if (!glide) setTimeout(() => { if (my === token) el.classList.add('on'); }, 30);

@@ -1,7 +1,7 @@
 import { cropHtml, wireCrop, cropValue } from './crop.js';
 import { castHtml, wireCast } from './castrow.js';
 import { createPager, getLayout } from './pagedgrid.js';
-import { ripple } from './motion.js';
+import { ripple, fling } from './motion.js';
 import { certHtml, scoresHtml } from './filmmeta.js';
 import { createTheme } from './theme.js';
 // The TV pages.
@@ -322,6 +322,7 @@ export function initTv({ root, esc, getApi, onBeforePlay, onEdited, musicBusy, o
       if (c) selectEp(c.dataset.id, { reveal: true });
     });
     detail.querySelector('.tv-track').addEventListener('scroll', syncChips, { passive: true });
+    fling(detail.querySelector('.tv-track'));   // grab and throw the episode row
     detail.querySelector('.tv-chips').addEventListener('click', (e) => {
       const b = e.target.closest('[data-s]');
       if (b) jumpTo(Number(b.dataset.s));
@@ -394,13 +395,14 @@ export function initTv({ root, esc, getApi, onBeforePlay, onEdited, musicBusy, o
     if (!episodes.length) { chips.innerHTML = ''; track.innerHTML = `<p class="hm-note">${episodesLoaded ? 'Plex has no episodes for this show.' : 'Loading episodes…'}</p>`; return; }
     const gs = groups();
     chips.innerHTML = gs.map(([n, list]) => `<button type="button" class="tv-chip" data-s="${n}">${seasonName(n)}</button>`).join('');
+    const up = current && current.id ? nextUp(episodes) : null, upId = up && up.ep && up.why !== 'again' ? up.ep.id : '';
     track.innerHTML = gs.map(([n, list]) => {
       const seen = list.filter((e) => e.watched).length;
       const tiles = list.map((e) => {
         const prog = isPartial(e) && e.duration ? `<span class="hm-prog"><i style="width:${Math.min(100, (e.resumeAt / e.duration) * 100).toFixed(1)}%"></i></span>` : '';
         const sub = isPartial(e) ? `${mins(e.duration - e.resumeAt)} left` : e.duration ? mins(e.duration) : '';
         const img = e.still ? api.artUrl(e.still, 640) : '';
-        return `<button type="button" class="mv-card hm-card hm-wide tv-tile${e.id === selId ? ' is-sel' : ''}${e.watched ? ' seen' : ''}" data-id="${esc(e.id)}">
+        return `<button type="button" class="mv-card hm-card hm-wide tv-tile${e.id === selId ? ' is-sel' : ''}${e.watched ? ' seen' : ''}${e.id === upId ? ' is-up' : ''}" data-id="${esc(e.id)}">
           <span class="mv-stage"${img ? ` style="--cover:url('${esc(img)}')"` : ''}><i class="mv-glow"></i><span class="mv-poster">${img ? `<img loading="lazy" alt="" src="${esc(img)}">` : ''}${prog}${e.watched ? `<span class="tv-tick" title="Watched">${TICK}</span>` : ''}</span></span>
           <span class="mv-cap"><span class="mv-name" title="${esc(e.title)}">${e.number ? e.number + '. ' : ''}${esc(e.title)}</span><span class="mv-sub">${esc(sub)}</span></span>
         </button>`;

@@ -1772,6 +1772,13 @@ function seekTo(f) { if (cur >= 0) { audio.currentTime = f * trackLength(); pain
 el.bar.addEventListener('pointerdown', (e) => { dragging = true; el.bar.setPointerCapture(e.pointerId); seekTo(barFrac(e)); });
 el.bar.addEventListener('pointermove', (e) => { if (dragging) seekTo(barFrac(e)); });
 el.bar.addEventListener('pointerup', () => { dragging = false; });
+// hovering the seek line: a little bubble shows the time under the cursor
+const seekTip = document.createElement('span'); seekTip.className = 'seek-tip'; seekTip.setAttribute('aria-hidden', 'true'); el.bar.appendChild(seekTip);
+el.bar.addEventListener('pointermove', (e) => {
+  const f = barFrac(e), dur = trackLength();
+  seekTip.style.left = (f * 100).toFixed(2) + '%';
+  seekTip.textContent = dur ? fmt(f * dur) : '';
+});
 el.bar.addEventListener('keydown', (e) => {
   if (cur < 0) return;
   if (e.key === 'ArrowRight') { audio.currentTime = Math.min(trackLength() - 1, audio.currentTime + 5); e.preventDefault(); }
@@ -2309,6 +2316,9 @@ const mini = createMiniPlayer({
   if (miniBtn && mini.supported) {
     miniBtn.hidden = false;
     miniBtn.addEventListener('click', async () => { const on = await mini.toggle(); miniBtn.setAttribute('aria-pressed', String(!!on)); });
+    // the same, from the player bar
+    const pMini = document.getElementById('pMini');
+    if (pMini) { pMini.hidden = false; pMini.addEventListener('click', async () => { const on = await mini.toggle(); miniBtn.setAttribute('aria-pressed', String(!!on)); }); }
     mini.armAuto();
   }
 }
