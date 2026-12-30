@@ -658,20 +658,34 @@ export class Api {
   async listSection(sec, params) {
     return ((await this.call(`/library/sections/${sec.key}/all`, params)).Metadata || []);
   }
-  // Films and episodes you have played, newest first. Anything part-way through is listed ahead of the finished ones.
+  // What to carry on with: anything part-way through (newest first), then the next episode of each show you're
+  // working through, in the order Plex keeps them ("On Deck"). Finished films and episodes don't appear.
   async homeContinue() {
     // Which libraries count: chosen in Settings, otherwise the main Movies and TV Shows libraries only
     const { mainMovies, tv } = await this.homeSections();
     const chosen = continueLibs();
     let secs = [mainMovies, tv].filter(Boolean);
     if (chosen.length) { const all = await this.videoSections(); const pick = all.filter((d) => chosen.includes(String(d.key)) && (d.type === 'movie' || d.type === 'show')); if (pick.length) secs = pick; }
-    const jobs = secs.map((s) => this.listSection(s, { type: s.type === 'show' ? 4 : 1, sort: 'lastViewedAt:desc', 'X-Plex-Container-Start': 0, 'X-Plex-Container-Size': 30 }));
-    const got = await Promise.allSettled(jobs);
-    const items = got.flatMap((g) => (g.status === 'fulfilled' ? g.value : [])).map(toHome).filter((x) => x.lastViewed);
-    const by = (a, b) => b.lastViewed - a.lastViewed;
-    const partial = items.filter((x) => x.partial).sort(by);
-    const rest = items.filter((x) => !x.partial).sort(by);
-    return [...partial, ...rest].slice(0, 18);
+    const jobs = secs.map(async (s) => {
+      const recent = (await this.listSection(s, { type: s.type === 'show' ? 4 : 1, sort: 'lastViewedAt:desc', 'X-Plex-Container-Start': 0, 'X-Plex-Container-Size': 40 })).map(toHome);
+      let deck = [];
+      if (s.type === 'show') { try { deck = ((await this.call(`/library/sections/${s.key}/onDeck`, { 'X-Plex-Container-Start': 0, 'X-Plex-Container-Size': 30 })).Metadata || []).map(toHome); } catch { /* older servers: part-way episodes only */ } }
+      return { recent, deck };
+    });
+    const got = (await Promise.allSettled(jobs)).filter((g) => g.status === 'fulfilled').map((g) => g.value);
+    const partial = got.flatMap((g) => [...g.recent, ...g.deck]).filter((x) => x.partial && x.lastViewed);
+    const seen = new Set(partial.map((x) => x.id));
+    const nextUp = got.flatMap((g) => g.deck).filter((x) => !x.partial && !seen.has(x.id));
+    // one entry per show: the episode you're part-way through wins over its "next" episode
+    const shows = new Set();
+    const out = [];
+    for (const x of [...partial.sort((a, b) => b.lastViewed - a.lastViewed), ...nextUp]) {
+      if (seen.has(x.id) && out.some((y) => y.id === x.id)) continue;
+      const show = x.kind === 'episode' ? (x.showId || x.show || '') : '';
+      if (show) { if (shows.has(show)) continue; shows.add(show); }
+      out.push(x);
+    }
+    return out.slice(0, 18);
   }
   // The newest films in the main Movies library, by the date they were added.
   async homeNewMovies() {

@@ -91,7 +91,7 @@ export function initHome({ root, esc, getApi, getAlbums, onOpenFilm, onOpenAlbum
     return { url: wideSrc(it, 1920) || tallSrc(it, 900), album: false };
   }
   function kicker(it) {
-    if (it.row === 'continue') return it.partial ? 'Continue watching' : 'Watched ' + ago(it.lastViewed);
+    if (it.row === 'continue') return it.partial ? 'Continue watching' : 'Up next';
     if (it.kind === 'album') return 'New in music · added ' + ago(it.added);
     if (it.kind === 'show') return 'TV · new';
     return 'New movie · added ' + ago(it.added);
@@ -195,7 +195,7 @@ export function initHome({ root, esc, getApi, getAlbums, onOpenFilm, onOpenAlbum
       if (it.partial && it.duration) {
         prog = `<span class="hm-prog"><i style="width:${Math.min(100, (it.resumeAt / it.duration) * 100).toFixed(1)}%"></i></span>`;
         sub = `${runtime(it.duration - it.resumeAt)} left`;
-      } else sub = 'Watched ' + ago(it.lastViewed);
+      } else sub = 'Up next';
     } else if (it.kind === 'album') { shape = 'sq'; img = coverSrc(it, 420); sub = it.artist || ''; }
     else if (it.kind === 'show') { img = tallSrc(it, 400); sub = it.seasons ? `${it.seasons} season${it.seasons === 1 ? '' : 's'}` : ''; }
     else {
@@ -270,7 +270,7 @@ export function initHome({ root, esc, getApi, getAlbums, onOpenFilm, onOpenAlbum
   }
   async function markDone(it) {
     if (!it || it.row !== 'continue') return;
-    if (it.partial || !it.lastViewed) { try { await getApi().markWatched(it.id); } catch { /* still take it off the list */ } }
+    if (it.partial) { try { await getApi().markWatched(it.id); } catch { /* still take it off the list */ } }   // an "Up next" episode is just hidden, not marked watched
     dismissed[it.id] = Date.now() / 1000; saveDismissed();
     if (Array.isArray(data.continue)) data.continue = data.continue.filter((x) => x.id !== it.id);
     if (selected === it) { selected = null; auto = true; }
